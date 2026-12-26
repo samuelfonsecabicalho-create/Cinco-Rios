@@ -18,9 +18,15 @@ export const coresDoMundo = { value: new Float32Array(5) };
 export const MAX_PARTES = 12; // quantas partes móveis um personagem fundido pode ter
 const PARADA = new THREE.Matrix4();
 
+// pedra: textura que dá grão e relevo ao cenário (versão 3). Sem ela, tudo volta ao desenho liso de antes.
+export const texturaDetalhe = { value: null };
+export const qualidadeLeve = { value: 0 }; // 1 = sem reflexos, quando o headset não dá conta
+// real: { mundo, esc, rel, sat, tinta, metal, liso } = como a textura entra: por posição no mundo ou no objeto, tamanho, relevo,
+// quanto da cor original fica, para que tom ela puxa, metal e polimento
 // cor: saturação mínima (0 a 1), ou um uniforme { value } para vários materiais dividirem
 // partes: material de personagem fundido (ver fundir). agua: ondas. torcida: almas que pulam.
-export function criarMaterial({ cor = 1, corBrilho = 1, contorno = 0x9adbd6, forca = 0.5, partes = false, agua = false, torcida = false } = {}) {
+export function criarMaterial({ cor = 1, corBrilho = 1, contorno = 0x9adbd6, forca = 0.5, partes = false, agua = false, torcida = false, real = null } = {}) {
+  if (!texturaDetalhe.value) real = null; const F = (x) => Number(x).toFixed(4), tn = real ? new THREE.Color(real.tinta === undefined ? 0xffffff : real.tinta) : null;
   const uniforms = {
     uT: relogio,
     uCores: coresDoMundo,
@@ -29,11 +35,15 @@ export function criarMaterial({ cor = 1, corBrilho = 1, contorno = 0x9adbd6, for
     uContorno: { value: new THREE.Color(contorno) },
     uForca: { value: forca },
   };
+  if (real) uniforms.uDet = texturaDetalhe;
   if (partes) Object.assign(uniforms, {
     uPartes: { value: Array.from({ length: MAX_PARTES }, () => PARADA) },
     uDesfaz: { value: 0 },  // segundos desde que o personagem começou a se desfazer
     uFlash: { value: 0 },   // clarão ao ser atingido
     uFrio: { value: 0 },    // tom gelado (pacto Geada)
+    uCristal: { value: new THREE.Color(contorno) }, // cor em que ele vira cristal ao ser vencido
+    uBase: { value: 0.5 },  // luz que sobe dos pés
+    uTonto: { value: 0 },   // guarda quebrada: pulsa
   });
   if (torcida) Object.assign(uniforms, { uPulo: { value: 0 }, uAnimo: { value: 0 } });
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -42,9 +52,9 @@ export function criarMaterial({ cor = 1, corBrilho = 1, contorno = 0x9adbd6, for
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute float brilho; attribute float pano; varying float vBrilho; varying float vSat;
+        attribute float brilho; attribute float pano; varying float vBrilho; varying float vSat; ${real ? 'varying vec3 vDet; varying vec3 vNd;' : ''}
         uniform float uT; uniform float uCor; uniform float uCores[5];
-        ${partes ? `attribute float parte; attribute vec3 centro; uniform mat4 uPartes[${MAX_PARTES}]; uniform float uDesfaz;` : ''}
+        ${partes ? `attribute float parte; attribute vec3 centro; varying float vPe; uniform mat4 uPartes[${MAX_PARTES}]; uniform float uDesfaz;` : ''}
         ${torcida ? 'attribute float fase; uniform float uPulo; uniform float uAnimo;' : ''}
         float corDaFaixa(vec3 c) { // a qual das cinco cores este tom pertence, e quanto dela já voltou
           float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), d = mx - mn;
@@ -66,7 +76,7 @@ export function criarMaterial({ cor = 1, corBrilho = 1, contorno = 0x9adbd6, for
                                    cos(uT*1.3 + position.y*3.5 + position.z*3.0));
         ${agua ? `float onda = sin(uT*0.9 + position.x*1.3 + position.z*0.7) + sin(uT*1.4 - position.x*0.8 + position.z*1.9);
         transformed.y += onda * 0.035; vColor.rgb *= 0.92 + 0.3 * onda * 0.5 + 0.35 * smoothstep(1.2, 1.9, onda);` : ''}
-        ${torcida ? 'transformed.y += max(0.0, sin(uPulo + fase)) * (0.03 + uAnimo * 0.28);' : ''}
+        ${torcida ? `transformed.y += max(0.0, sin(uPulo + fase)) * (${real ? '0.015 + uAnimo * 0.09' : '0.03 + uAnimo * 0.28'});` : ''}
         ${partes ? `transformed = (mParte * vec4(transformed, 1.0)).xyz;
         if (uDesfaz > 0.0) {
           vec3 c = (mParte * vec4(centro, 1.0)).xyz, r = transformed - c;
@@ -84,12 +94,22 @@ export function criarMaterial({ cor = 1, corBrilho = 1, contorno = 0x9adbd6, for
             r *= 1.0 - smoothstep(1.5, 2.0, uDesfaz);
           }
           transformed = c + r;
-        }` : ''}`);
+        }
+        vPe = 1.0 - smoothstep(0.0, 1.05, transformed.y);` : ''}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        ${real ? (real.mundo ? 'vDet = (modelMatrix * vec4(transformed, 1.0)).xyz; vNd = mat3(modelMatrix) * objectNormal;' : `vDet = position; vNd = normal;`) : ''}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying float vBrilho; varying float vSat; uniform float uCorBrilho; uniform vec3 uContorno; uniform float uForca;
-        ${partes ? 'uniform float uFlash; uniform float uFrio;' : ''}`)
+        varying float vBrilho; varying float vSat; ${real ? 'varying vec3 vDet; varying vec3 vNd; uniform sampler2D uDet; float rugosa = 1.0, metal = 0.0; uniform float uTr, uLeve; uniform mat3 normalMatrix;' : ''} uniform float uCorBrilho; uniform vec3 uContorno; uniform float uForca;
+        ${partes ? 'uniform float uFlash; uniform float uFrio; uniform vec3 uCristal; uniform float uBase; uniform float uTonto; uniform float uDesfaz; uniform float uT; varying float vPe;' : ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        ${real ? `{ vec3 nd = normalize(vNd), ab = abs(nd), t1 = vec3(1.0, 0.0, 0.0), t2 = vec3(0.0, 1.0, 0.0); vec2 ud = vDet.xy; if (ab.y > max(ab.x, ab.z)) { ud = vDet.xz; t2 = vec3(0.0, 0.0, 1.0); } else if (ab.x > ab.z) { ud = vDet.zy; t1 = vec3(0.0, 0.0, 1.0); }
+          ud *= ${F(real.esc)}; ${agua ? 'vec3 dt = texture2D(uDet, ud + vec2(uTr * 0.013, uTr * 0.009)).rgb, d2 = texture2D(uDet, ud * 0.43 - vec2(uTr * 0.008, -uTr * 0.011)).rgb;' : 'vec3 dt = texture2D(uDet, ud).rgb, d2 = texture2D(uDet, ud * 0.23 + 0.37).rgb;'}
+          vec2 nx = (0.5 - dt.gb) * ${F(real.rel)} + (0.5 - d2.gb) * ${F(real.rel * 0.7)}; vec3 pn = t1 * nx.x + t2 * nx.y; normal = normalize(normal + ${real.mundo ? '(viewMatrix * vec4(pn, 0.0)).xyz' : 'normalMatrix * pn'});
+          float lc = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); metal = ${F(real.metal || 0)} * smoothstep(0.1, 0.3, lc); diffuseColor.rgb = mix(lc * vec3(${F(tn.r)}, ${F(tn.g)}, ${F(tn.b)}) * 1.5, diffuseColor.rgb, ${F(real.sat === undefined ? 0.4 : real.sat)}) * mix(1.0, (0.25 + 1.3 * dt.r) * (0.4 + 1.05 * d2.r), ${F(real.mancha === undefined ? 1 : real.mancha)}); rugosa = clamp(${F(1 - (real.liso || 0))} + (dt.r - 0.5) * 0.5, 0.12, 1.0); }` : ''}`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        ${real ? `if (uLeve < 0.5) { vec3 vi = normalize(vViewPosition), rr = inverseTransformDirection(reflect(-vi, normal), viewMatrix), f0 = mix(vec3(0.04), diffuseColor.rgb, metal); float nv = saturate(dot(normal, vi)); vec3 fz = f0 + (max(vec3(1.0 - rugosa), f0) - f0) * pow(1.0 - nv, 5.0), am = mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, smoothstep(-0.3 - rugosa * 0.6, 0.3 + rugosa * 0.6, rr.y));
+          vec3 sl = directionalLights[0].direction, hh = normalize(sl + vi); float sh = exp2(9.0 * (1.0 - rugosa) + 1.5); gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - metal * 0.75) + fz * am * (1.25 - rugosa) * ${F(real.espelho || 0.7)} + fz * directionalLights[0].color * saturate(dot(normal, sl)) * pow(saturate(dot(normal, hh)), sh) * (sh + 8.0) * 0.03; }` : ''}
         float borda = pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 2.6);
         vec3 base = gl_FragColor.rgb + uContorno * borda * uForca * (0.35 + 0.65 * saturate(normal.y * 0.6 + 0.5));
         float cinza = dot(base, vec3(0.30, 0.59, 0.11));
@@ -98,9 +118,13 @@ export function criarMaterial({ cor = 1, corBrilho = 1, contorno = 0x9adbd6, for
         luz = mix(vec3(dot(luz, vec3(0.30, 0.59, 0.11))), luz, uCorBrilho);
         gl_FragColor.rgb = mix(base, luz, saturate(vBrilho));
         ${partes ? `gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(cinza + 0.1) * vec3(0.55, 0.85, 1.25), uFrio * 0.6);
+        gl_FragColor.rgb += uCristal * (vPe * vPe * uBase + uTonto * (0.10 + 0.08 * sin(uT * 9.0)));
+        float cr = smoothstep(0.0, 0.09, uDesfaz);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uCristal * (0.55 + 1.3 * borda + 0.5 * saturate(normal.y)), cr);
         gl_FragColor.rgb += vec3(1.0, 0.95, 0.85) * uFlash;` : ''}`);
   };
-  mat.customProgramCacheKey = () => `cinco-rios-${+partes}${+agua}${+torcida}`;
+  if (real) { uniforms.uTr = relogio; uniforms.uLeve = qualidadeLeve; }
+  mat.customProgramCacheKey = () => `cinco-rios3-${+partes}${+agua}${+torcida}${real ? JSON.stringify(real) : ''}`;
   return mat;
 }
 
@@ -491,13 +515,13 @@ export function criarSombra(mat = criarMaterial(), { humor = 'triste', semente =
   const alvo = aviso(new THREE.RingGeometry(0.2, 0.27, 28), 0xff8a2a); alvo.position.set(0, 1.32, 0.95); grupo.add(alvo);
   const fase = rnd() * 6, tri = triangulos(grupo);
   return {
-    grupo, triangulos: tri, altura: 2.1,
+    grupo, triangulos: tri, altura: 2.1, juntas: { cabeca, tronco: corpo, bd: bracos[0], be: bracos[1] },
     animar(t, g = 0, tipo = 'direto') { // tipo 'alto': varrida das garras na altura da cabeça
       const prep = suave(0, 0.35, g) * (1 - suave(0.46, 0.54, g)), bate = suave(0.48, 0.56, g) * (1 - suave(0.7, 1, g)), alto = tipo === 'alto' ? 1 : 0;
-      corpo.position.set(Math.sin(t * 0.8 + fase) * 0.04, 0.05 + Math.sin(t * 1.5 + fase) * 0.05 + prep * 0.08, -0.22 * prep + 0.42 * bate);
-      corpo.rotation.x = -0.14 * prep + 0.22 * bate * (1 - alto); corpo.rotation.y = alto * (0.95 * prep - 0.95 * bate); corpo.rotation.z = Math.sin(t * 0.8 + fase) * 0.04;
+      corpo.position.set(Math.sin(t * 0.8 + fase) * 0.04, 0.05 + Math.sin(t * 1.5 + fase) * 0.06 + prep * 0.2 - bate * 0.1, -0.34 * prep + 0.48 * bate);
+      corpo.rotation.x = -0.3 * prep + 0.42 * bate * (1 - alto); corpo.rotation.y = alto * (1.25 * prep - 1.35 * bate); corpo.rotation.z = Math.sin(t * 0.8 + fase) * 0.04;
       cabeca.rotation.set(0.05 + bate * -0.2, Math.sin(t * 0.7 + fase) * 0.16 * (g ? 0 : 1), Math.sin(t * 0.9 + fase) * 0.07);
-      bracos.forEach((b, i) => { const s = i ? 1 : -1; b.rotation.set(Math.sin(t * 1.5 + fase + i) * 0.08 - (1 - 0.35 * alto) * prep + (0.2 - 0.6 * alto) * bate, s * (0.25 * prep - 0.35 * bate) + alto * 0.5 * (prep - bate), 0); });
+      bracos.forEach((b, i) => { const s = i ? 1 : -1; b.rotation.set(Math.sin(t * 1.5 + fase + i) * 0.08 - (1.45 - 0.5 * alto) * prep + (0.45 - 0.7 * alto) * bate, s * (0.25 * prep - 0.35 * bate) + alto * 0.5 * (prep - bate), 0); });
       alvo.scale.setScalar(1.7 - suave(0, 0.45, g) * 0.8);
       alvo.userData.mostrar(g ? suave(0, 0.1, g) * (1 - suave(0.5, 0.58, g)) * 0.85 : 0);
     },
@@ -615,13 +639,13 @@ export function criarEscudeiro(mat = criarMaterial()) {
   const linha = aviso(new THREE.PlaneGeometry(0.05, 1.9), 0xffffff); linha.position.set(-0.1, 1.05, 0.95); grupo.add(linha);
   const tri = triangulos(grupo);
   return {
-    grupo, triangulos: tri, altura: 1.85,
+    grupo, triangulos: tri, altura: 1.85, juntas: { cabeca, tronco, bd, be },
     animar(t, g = 0, tipo = 'vertical', aberto = 0) { // tipo 'baixo': rasteira. aberto: guarda caída, de 0 a 1
       const prep = suave(0, 0.35, g) * (1 - suave(0.47, 0.55, g)), bate = suave(0.47, 0.55, g) * (1 - suave(0.72, 1, g)), r = Math.sin(t * 1.8), bx = tipo === 'baixo' ? 1 : 0;
-      tronco.position.y = 0.82 + r * 0.008 - bate * 0.05 - bx * 0.16 * (prep + bate); tronco.rotation.set(-0.1 * prep + 0.28 * bate + 0.3 * bx * (prep + bate) - 0.16 * aberto, 0.12 - (0.3 + 0.7 * bx) * prep + (0.35 + 0.75 * bx) * bate, 0.1 * aberto * Math.sin(t * 5));
+      tronco.position.y = 0.82 + r * 0.008 - bate * 0.05 - bx * 0.16 * (prep + bate); tronco.rotation.set(-0.22 * prep + 0.46 * bate + 0.3 * bx * (prep + bate) - 0.16 * aberto, 0.12 - (0.3 + 0.7 * bx) * prep + (0.35 + 0.75 * bx) * bate, 0.1 * aberto * Math.sin(t * 5));
       cabeca.rotation.set(0.04 - bate * 0.2, Math.sin(t * 0.8) * 0.14 * (g ? 0 : 1) - 0.1, Math.sin(t * 1.1) * 0.05);
       queixo.rotation.x = 0.06 + Math.max(0, Math.sin(t * 5)) * 0.06 * (Math.sin(t * 0.7) > 0.4 ? 1 : 0) + prep * 0.3;
-      bd.rotation.x = r * 0.03 + (bx ? 1.35 * (prep + bate) : -1.4 * prep + 1.15 * bate) + 0.35 * aberto; bd.rotation.z = -0.25 * prep + 0.1 * bate - 0.4 * bx * prep - 0.35 * aberto;
+      bd.rotation.x = r * 0.03 + (bx ? 1.35 * (prep + bate) : -1.75 * prep + 1.3 * bate) + 0.35 * aberto; bd.rotation.z = -0.25 * prep + 0.1 * bate - 0.4 * bx * prep - 0.35 * aberto;
       be.rotation.set(r * 0.02 + 0.25 * prep + 0.75 * aberto, -0.1 + 0.9 * (prep + bate) * 0.6 + 1.0 * aberto, 0);
       linha.userData.mostrar(g ? suave(0, 0.1, g) * (1 - suave(0.52, 0.62, g)) * 0.9 : 0);
       linha.scale.y = 0.3 + 0.7 * suave(0, 0.4, g);
@@ -721,7 +745,7 @@ export function criarIris({ comSol = true, mat: material = null } = {}) {
 
 // rio: abre o anel de água por onde o barco passa (colunas e bloco caído vão para a arquibancada)
 export function criarAnfiteatro(mat = criarMaterial({ forca: 0.25 }), { rio = false, matTorcida = null, luzes = true } = {}) {
-  const grupo = new THREE.Group(), rnd = sorteio(77), PEDRA = [0x2c3a3e, 0x6b7a78];
+  const grupo = new THREE.Group(), rnd = sorteio(77), PEDRA = rio ? [0x17414f, 0x6fb3a6] : [0x2c3a3e, 0x6b7a78];
   const M = new Malha(40), X = new Malha(41), yBR = rio ? 0.14 : 0;
   // piso em anéis de lajes
   [[0, 0.9, 6], [0.9, 1.75, 11], [1.75, 2.7, 16], [2.7, 3.8, 21]].forEach(([r0, r1, n], k) => {
@@ -733,14 +757,14 @@ export function criarAnfiteatro(mat = criarMaterial({ forca: 0.25 }), { rio = fa
       for (let j = 1; j < 4; j++) q(topo[0], topo[j], topo[j + 1]);
       for (let j = 0; j < 5; j++) { const l = (j + 1) % 5; q(base[j], base[l], topo[l]); q(base[j], topo[l], topo[j]); }
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-      const t = 0.8 + rnd() * 0.4, cor = new THREE.Color(0x5c6c6c).multiplyScalar(t).getHex();
+      const t = 0.8 + rnd() * 0.4, cor = new THREE.Color(rio ? (rnd() < 0.18 ? 0x5a6f96 : 0x43838a) : 0x5c6c6c).multiplyScalar(t).getHex();
       (rio && k === 3 ? X : M).add(geo, cor, { varia: 0.03 });
     }
   });
   // arquibancada em degraus
   for (let d = 0; d < 6; d++) {
     const r = 6.2 + d * 0.85, y = 0.1 + d * 0.5;
-    M.add(torno([[r, y - 0.55], [r, y], [r + 0.85, y]], 44, { ini: 1.15, arco: TAU - 2.3, deforma: (v, a, i, j) => { v.y += Math.sin(j * 7.3 + d * 2) * 0.03 - (Math.sin(j * 1.7 + d) > 0.93 ? 0.25 : 0); } }), [0x26343a, 0x4b5c60], { varia: 0.16 });
+    M.add(torno([[r, y - 0.55], [r, y], [r + 0.85, y]], 44, { ini: 1.15, arco: TAU - 2.3, deforma: (v, a, i, j) => { v.y += Math.sin(j * 7.3 + d * 2) * 0.03 - (Math.sin(j * 1.7 + d) > 0.93 ? 0.25 : 0); } }), rio ? (d % 2 ? [0x14384a, 0x3f8c8c] : [0x1b3358, 0x4a7f9c]) : [0x26343a, 0x4b5c60], { varia: 0.16 });
   }
   // colunas quebradas
   const coluna = (x, z, h, quebrada, y0 = 0) => {
@@ -772,9 +796,15 @@ export function criarAnfiteatro(mat = criarMaterial({ forca: 0.25 }), { rio = fa
   });
   // torcida de almas: uma malha só, repetida
   const A = new Malha(70);
-  A.add(torno([[0.2, 0], [0.19, 0.2], [0.13, 0.42], [0.1, 0.5]], 6), [0x1f3238, 0x6fa5a5]);
-  A.add(bola(0.115, 0), 0x8fc2bd, { m: m4(0, 0.6, 0) });
+  if (texturaDetalhe.value) {
+    A.add(torno([[0.27, 0], [0.23, 0.3], [0.19, 0.62], [0.24, 0.86], [0.16, 0.99], [0.1, 1.02]], 7, { deforma: (v, a, i) => { const f = 1 + 0.08 * Math.cos(a * 4 + i); v.x *= f * 1.1; v.z *= f * 0.8; } }), [0x0b1013, 0x39454a], { varia: 0.2 });
+    A.add(torno([[0.12, 0.93], [0.145, 1.06], [0.13, 1.2], [0.07, 1.3], [0.0, 1.34]], 7, { ini: 0.75, arco: TAU - 1.5, deforma: (v) => { v.z = v.z * 1.1 - 0.02; } }), [0x10171a, 0x3e4b50], { varia: 0.15 }); A.add(bola(0.1, 0), 0x020304, { m: m4(0, 1.12, -0.01, 0, 0, 0, 1, 1.2, 0.8), varia: 0 });
+    for (const s of [-1, 1]) A.add(bola(0.013, 0), 0xb8ffe6, { m: m4(s * 0.036, 1.14, 0.082), brilho: 1 });
+  } else {
+  A.add(torno([[0.2, 0], [0.19, 0.2], [0.13, 0.42], [0.1, 0.5]], 6), rio ? [0x0f5a78, 0x4fd8d0] : [0x1f3238, 0x6fa5a5]);
+  A.add(bola(0.115, 0), rio ? 0x7ff0e0 : 0x8fc2bd, { m: m4(0, 0.6, 0) });
   for (const s of [-1, 1]) A.add(bola(0.02, 0), 0xd6fff4, { m: m4(s * 0.045, 0.62, 0.1), brilho: 0.9 });
+  }
   const nA = 150, alma = A.mesh(matTorcida || mat), almas = new THREE.InstancedMesh(alma.geometry, matTorcida || mat, nA), lug = [];
   for (let i = 0; i < nA; i++) { const d = Math.floor(rnd() * 6), a = 1.2 + rnd() * (TAU - 2.4), r = 6.2 + d * 0.85 + 0.42; lug.push([Math.sin(a) * r, 0.1 + d * 0.5, Math.cos(a) * r, Math.atan2(-Math.sin(a), -Math.cos(a)), rnd() * 6, 0.9 + rnd() * 0.35]); }
   almas.frustumCulled = false; grupo.add(almas);
@@ -890,7 +920,7 @@ export function criarArremessador(mat = criarMaterial()) {
 
   const tri = triangulos(grupo);
   return {
-    grupo, triangulos: tri, altura: 1.9, brasa,
+    grupo, triangulos: tri, altura: 1.9, brasa, juntas: { cabeca, tronco, bd, be },
     animar(t, g = 0) {
       const prep = suave(0, 0.4, g) * (1 - suave(0.45, 0.54, g)), bate = suave(0.45, 0.54, g) * (1 - suave(0.7, 1, g)), r = Math.sin(t * 2.1);
       tronco.position.y = 0.88 + r * 0.008 - 0.05 * prep; tronco.rotation.set(0.06 - 0.24 * prep + 0.42 * bate, 0.1 - 0.5 * prep + 0.4 * bate, 0.04);
@@ -1045,6 +1075,7 @@ export function criarCajado(mat, { comp = 1.5, pega = 0.32, duplo = false } = {}
   const M = new Malha(51), a = -comp * pega, b = comp * (1 - pega), n = 9;
   M.add(tubo(Array.from({ length: n }, (_, i) => { const k = i / (n - 1); return [Math.sin(k * 7) * 0.006, mix(a, b, k), Math.cos(k * 5) * 0.006]; }), Array.from({ length: n }, (_, i) => 0.0175 + 0.003 * Math.sin(i * 2.1)), 7), (c) => (Math.sin(c.y * 31 + c.x * 90) > 0.35 ? 0x7a5030 : 0xa9784a), { varia: 0.1 });
   for (const [y0, k] of [[-0.09, 7], [0.36 * comp, 5]]) for (let i = 0; i < k; i++) M.add(torno([[0.0205, 0], [0.024, 0.011], [0.0205, 0.022]], 7), i % 2 ? 0x5a2f20 : 0x74422c, { m: m4(0, y0 + i * 0.024, 0, 0.12, 0, 0.05) });
+  for (const [y, s] of [[a, -1], [b, 1]]) for (let i = 0; i < 3; i++) M.add(torno([[0.0215, 0], [0.0255, 0.006], [0.0215, 0.012]], 7), 0x7ff5e6, { m: m4(0, y - s * (0.1 + i * 0.05), 0), brilho: 0.95 }); // runas acesas
   for (const [y, s] of [[a, -1], [b, 1]]) {
     if (duplo) {
       M.add(torno([[0.02, -0.14], [0.034, -0.11], [0.03, -0.05], [0.046, -0.01], [0.044, 0.03], [0.02, 0.07], [0, 0.09]], 8), BRONZE2, { m: m4(0, y, 0, s < 0 ? Math.PI : 0) });
@@ -1061,7 +1092,8 @@ export function criarEspada(mat, { vento = false } = {}) {
   M.add(bola(0.028, 1), BRONZE2, { m: m4(0, -0.095, 0) });
   M.add(placa([[-0.075, 0.03], [-0.05, 0], [0.05, 0], [0.075, 0.03], [0.05, 0.036], [0.02, 0.026], [-0.02, 0.026], [-0.05, 0.036]], 0.026, { chanfro: 0.005 }), BRONZE2, { m: m4(0, 0.055, 0) });
   M.add(placa([[-0.02, 0], [0.02, 0], [0.024, 0.12], [0.022, 0.26], [0.034, 0.42], [0.036, 0.5], [0.024, 0.6], [0, 0.68], [-0.024, 0.6], [-0.036, 0.5], [-0.034, 0.42], [-0.022, 0.26], [-0.024, 0.12]], 0.007, { chanfro: 0.007 }), [0x8e9ba2, 0xeaf1f3], { m: m4(0, 0.075, 0) });
-  M.add(tubo([[0, 0.1, 0], [0, 0.4, 0], [0, 0.66, 0]], [0.011, 0.012, 0.002], 4), 0xb9c5ca);
+  M.add(tubo([[0, 0.1, 0], [0, 0.4, 0], [0, 0.66, 0]], [0.011, 0.012, 0.002], 4), 0x7ff5e6, { brilho: 0.95 });
+  for (const s of [-1, 1]) M.add(placa([[s * 0.021, 0], [s * 0.025, 0.12], [s * 0.023, 0.26], [s * 0.035, 0.42], [s * 0.037, 0.5], [s * 0.025, 0.6], [0, 0.69], [s * 0.017, 0.59], [s * 0.029, 0.5], [s * 0.027, 0.42], [s * 0.016, 0.26], [s * 0.017, 0.12]], 0.016, { chanfro: 0 }), 0xc9fff4, { m: m4(0, 0.075, 0), brilho: 0.7 });
   if (vento) for (const s of [-1, 1]) M.add(tubo(Array.from({ length: 9 }, (_, i) => { const k = i / 8; return [Math.sin(k * 11) * 0.012, 0.14 + k * 0.42, s * 0.0135]; }), 0.0035, 4), 0xf4fbff, { brilho: 0.9 });
   return M.mesh(mat, 'espada');
 }
@@ -1134,8 +1166,8 @@ export function criarBoneco(mat) { // boneco de treino
   M.add(tubo([[-0.56, 1.18, 0], [0, 1.24, 0], [0.56, 1.18, 0]], [0.032, 0.036, 0.032], 7), MADEIRA);
   M.add(bola(0.135, 1), [0x9a7d48, 0xdabb7c], { m: m4(0, 1.56, 0, 0, 0, 0, 0.95, 1.12, 0.95), varia: 0.14 });
   M.add(torno([[0.09, 1.42], [0.1, 1.435], [0.09, 1.455]], 9), CORDA);
-  for (const s of [-1, 1]) for (const k of [-1, 1]) M.add(caixa(0.05, 0.011, 0.012), 0x3a2718, { m: m4(s * 0.05, 1.59, 0.124, 0, s * 0.35, k * 0.8) });
-  M.add(tubo([[-0.05, 1.5, 0.115], [0, 1.488, 0.128], [0.05, 1.5, 0.115]], [0.006, 0.007, 0.006], 4), 0x3a2718);
+  if (!texturaDetalhe.value) for (const s of [-1, 1]) for (const k of [-1, 1]) M.add(caixa(0.05, 0.011, 0.012), 0x3a2718, { m: m4(s * 0.05, 1.59, 0.124, 0, s * 0.35, k * 0.8) });
+  if (!texturaDetalhe.value) M.add(tubo([[-0.05, 1.5, 0.115], [0, 1.488, 0.128], [0.05, 1.5, 0.115]], [0.006, 0.007, 0.006], 4), 0x3a2718);
   // alvo pintado no peito
   for (const [r, c] of [[0.13, 0xe9dcc0], [0.09, 0x9c3f35], [0.045, 0xe9dcc0]]) M.add(torno([[r, 0], [r * 0.6, 0.006], [0, 0.009]], 12), c, { m: m4(0, 1.03, 0.175 + (0.13 - r) * 0.06, Math.PI / 2) });
   const o = M.mesh(mat, 'boneco'); grupo.add(o);
@@ -1231,7 +1263,7 @@ export function criarOficina(mat) {
 export function criarAgua(mat) {
   const M = new Malha(95), raios = [2.45, 3.2, 4.0, 4.6, 5.2, 5.9, 6.6, 8, 10.5, 14, 20, 32];
   const linhas = raios.map((r, i) => Array.from({ length: 48 }, (_, j) => { const a = (TAU * (j + (i % 2) * 0.5)) / 48; return V(Math.sin(a) * r, 0, Math.cos(a) * r); }));
-  M.add(grade(linhas, true), (c) => { const k = lim((Math.hypot(c.x, c.z) - 3.4) / 6); return new THREE.Color(0x1d5566).lerp(new THREE.Color(0x0d2a3a), k).getHex(); }, { varia: 0.22 });
+  M.add(grade(linhas, true), (c) => { const k = lim((Math.hypot(c.x, c.z) - 3.4) / 6); return (texturaDetalhe.value ? new THREE.Color(0x143238).lerp(new THREE.Color(0x0a141c), k) : new THREE.Color(0x0c8f96).lerp(new THREE.Color(0x0a2f6a), k)).getHex(); }, { varia: texturaDetalhe.value ? 0.05 : 0.22, brilho: texturaDetalhe.value ? 0 : 0.38 });
   const o = M.mesh(mat, 'agua'); o.position.y = -0.2; return o;
 }
 // abóbada escura com estalactites; a cor é multiplicada pela cor da névoa no jogo
@@ -1253,4 +1285,58 @@ export function criarObstaculos(mat, tipo) {
   if (tipo === 'forja') for (const a of [0.8, 2.9, 5.0]) { const [x, z] = em(a, 3.1); circulos.push([x, z, 0.36]); M.add(torno([[0.3, 0], [0.26, 0.3], [0.32, 0.42], [0.26, 0.42], [0.2, 0.34], [0, 0.34]], 9), [0x24282c, 0x5f6a70], { m: m4(x, 0, z) }); for (let i = 0; i < 9; i++) M.add(bola(0.05 + r() * 0.025, 0), i % 2 ? 0xff8a34 : 0xffb65a, { m: m4(x + (r() - 0.5) * 0.3, 0.38 + r() * 0.03, z + (r() - 0.5) * 0.3, i, i), brilho: 0.7 }); for (let i = 0; i < 3; i++) M.add(tubo([[x + 0.34, 0.0, z + i * 0.05], [x + 0.36 + i * 0.03, 1.1 + r() * 0.3, z + 0.1]], [0.012, 0.014], 5), [0x24282c, 0x8a959c]); }
   if (tipo === 'furia') for (const a of [0.3, 1.7, 3.0, 4.4]) { const [x, z] = em(a, 3.1); circulos.push([x, z, 0.36]); for (let i = 0; i < 6; i++) { const h = 0.5 + r() * 1.1; M.add(torno([[0.11, 0], [0.08, h * 0.5], [0, h]], 5), [0x2b1c1e, 0x8a5a58], { m: m4(x + (r() - 0.5) * 0.5, -0.03, z + (r() - 0.5) * 0.5, (r() - 0.5) * 0.7, r() * 3, (r() - 0.5) * 0.7), varia: 0.14 }); } }
   return { malha: M.mesh(mat, `obstaculos-${tipo}`), circulos };
+}
+
+/* ================= CÉU E HORIZONTE DO SUBMUNDO =================
+   O céu é colorido por vértice, para custar quase nada na placa de vídeo. */
+export function criarCeu() {
+  const g = new THREE.Group(), u = { uT: relogio, uBaixo: { value: new THREE.Color(0x0f5a4a) }, uMeio: { value: new THREE.Color(0x1d7a4d) }, uAlto: { value: new THREE.Color(0x1a1440) }, uAurora: { value: new THREE.Color(0x6bff9a) } }; if (texturaDetalhe.value) u.uDet = texturaDetalhe;
+  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false, uniforms: u,
+    vertexShader: `varying vec3 vC; varying vec3 vD; uniform float uT; uniform vec3 uBaixo, uMeio, uAlto, uAurora;
+      void main() { vec3 d = normalize(position); vD = d; float h = d.y, a = atan(d.x, d.z);
+        vec3 c = mix(uBaixo, uMeio, smoothstep(-0.02, 0.26, h)); c = mix(c, uAlto, smoothstep(0.2, 0.82, h));
+        float f = max(0.0, sin(a * 3.0 + sin(h * 7.0 + uT * 0.12) * 1.1 + uT * 0.06)), f2 = max(0.0, sin(a * 5.0 - uT * 0.05 + h * 9.0));
+        c += uAurora * (f * f * f * 0.75 + f2 * f2 * 0.18) * smoothstep(0.06, 0.26, h) * (1.0 - smoothstep(0.42, 0.85, h));
+        vC = c; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: (texturaDetalhe.value ? 'varying vec3 vC; varying vec3 vD; uniform float uT; uniform sampler2D uDet; void main() { vec2 q = vD.xz / (max(vD.y, 0.0) + 0.32); float a = texture2D(uDet, q * 0.11 + vec2(uT * 0.0016, 0.0)).r, b = texture2D(uDet, q * 0.31 - vec2(0.0, uT * 0.0024)).r, n = a * 0.68 + b * 0.32; float k = smoothstep(0.38, 0.74, n); vec3 c = vC * mix(0.42, 1.55, k); c += vC * vC * pow(k, 3.0) * 0.6; gl_FragColor = vec4(c, 1.0); #include <colorspace_fragment>\n }' : 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.0); #include <colorspace_fragment>\n }').replace(' #include', '\n#include') });
+  const o = new THREE.Mesh(new THREE.SphereGeometry(62, 56, 30, 0, TAU, 0, Math.PI * 0.62), m); o.renderOrder = -10; o.frustumCulled = false; g.add(o);
+  // montanhas recortadas, em duas camadas
+  const M = new Malha(98), r = sorteio(12);
+  for (const [R, h0, h1, k] of [[44, 5, 15, 0.62], [31, 2, 8.5, 1.0]]) { const n = 46, alt = Array.from({ length: n }, (_, i) => h0 + (h1 - h0) * Math.pow(Math.abs(Math.sin(i * 1.7 + R) * 0.6 + r() * 0.5), 1.5));
+    M.add(grade([[-3, 1.02], [0, 1], [1, 0.97]].map(([y, f], l) => Array.from({ length: n }, (_, j) => { const a = (TAU * j) / n; return V(Math.sin(a) * R * f, l === 2 ? alt[j] : y, Math.cos(a) * R * f); })), true), (c) => { const q = lim(c.y / 9); return new THREE.Color(k * 0.42, k * 0.46, k * 0.5).lerp(new THREE.Color(k * 0.16, k * 0.2, k * 0.26), q).getHex(); }, { varia: 0.1 }); }
+  const mont = new THREE.Mesh(M.mesh(null, 'montanhas').geometry, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false, side: THREE.DoubleSide })); mont.renderOrder = -9; g.add(mont);
+  return { grupo: g, u, montanhas: mont };
+}
+
+// cristais, árvores de folha acesa e capim: uma malha só
+export function criarFlora(mat) {
+  const M = new Malha(120), r = sorteio(31), REAL = !!texturaDetalhe.value, TONS = REAL ? [[0x0a0f12, 0x3c4a50], [0x0c0f14, 0x445058], [0x12090c, 0x7a2a1e]] : [[0x04566e, 0x27e0d6], [0x0a3f9a, 0x3fb0ff], [0x5a0f8a, 0xf04fe0]];
+  const cristal = (x, y, z, h, tom, inc = 0.35) => { const w = h * (0.13 + r() * 0.07); M.add(torno([[w * 0.75, -0.1], [w, h * 0.12], [w * 0.8, h * 0.74], [0, h]], 6), TONS[tom], { m: m4(x, y, z, (r() - 0.5) * inc * 2, r() * 3, (r() - 0.5) * inc * 2), brilho: REAL ? (tom === 2 ? 0.25 : 0) : 0.5, varia: 0.2 }); };
+  const moita = (a, d, y, h, tom, n = 5) => { const x = Math.sin(a) * d, z = Math.cos(a) * d; for (let i = 0; i < n; i++) cristal(x + (r() - 0.5) * h * 0.7, y, z + (r() - 0.5) * h * 0.7, h * (i ? 0.35 + r() * 0.5 : 1), tom); };
+  for (let i = 0; i < 13; i++) { const a = 1.22 + i * 0.32; if ([1.42, 2.42, TAU - 1.42, TAU - 2.42].some((b) => Math.abs(a - b) < 0.1)) continue; moita(a, 6.42 + r() * 0.3, 0.08, 0.5 + r() * 0.75, i % 4 === 2 ? 2 : i % 2, 4); }
+  for (let i = 0; i < 12; i++) { const a = 1.3 + r() * 3.7, d = 1 + Math.floor(r() * 5); moita(a, 6.2 + d * 0.85 + 0.6, 0.1 + d * 0.5, 0.45 + r() * 0.6, r() < 0.3 ? 2 : 0, 3); }
+  for (const [a, d, h] of [[-0.82, 10.5, 2.6], [0.75, 9.6, 2.2], [0.2, 15, 3.8], [-0.35, 13, 2.4], [1.0, 14, 3.2], [-1.05, 15.5, 3.6]]) { M.add(bola(h * 0.62, 1), REAL ? [0x15191b, 0x4a4f50] : [0x0f3a48, 0x3f8f8c], { m: m4(Math.sin(a) * d, -0.45, Math.cos(a) * d, 0, a, 0, 1.4, 0.35, 1.2) }); moita(a, d, -0.1, h, d > 14 ? 2 : 0, 6); }
+  const arvore = (a, d, y, h, tom) => { const x = Math.sin(a) * d, z = Math.cos(a) * d, tr = REAL ? [0x0f0d0c, 0x4c433c] : [0x1a1430, 0x4a3b6e], lado = r() < 0.5 ? 1 : -1;
+    M.add(tubo([[x, y - 0.2, z], [x + 0.12 * lado, y + h * 0.3, z], [x - 0.1 * lado, y + h * 0.58, z], [x + 0.18 * lado, y + h * 0.85, z]], [0.2, 0.14, 0.11, 0.05], 6), tr);
+    for (let i = 0; i < 5; i++) { const b = r() * TAU, y0 = y + h * (0.5 + r() * 0.25), l = h * (0.26 + r() * 0.2), px = x + Math.sin(b) * l, pz = z + Math.cos(b) * l, py = y0 + l * (0.5 + r() * 0.4); M.add(tubo([[x, y0, z], [mix(x, px, 0.5), mix(y0, py, 0.35), mix(z, pz, 0.5)], [px, py, pz]], [0.08, 0.05, 0.02], 5), tr);
+      if (REAL) { for (let k = 0; k < 4; k++) { const b2 = b + (r() - 0.5) * 2.2, l2 = l * (0.5 + r() * 0.5), q = 0.45 + r() * 0.5, sx = mix(x, px, q), sy = mix(y0, py, q * 0.9), sz = mix(z, pz, q); M.add(tubo([[sx, sy, sz], [sx + Math.sin(b2) * l2 * 0.5, sy + l2 * 0.2, sz + Math.cos(b2) * l2 * 0.5], [sx + Math.sin(b2 + 0.5) * l2, sy + l2 * (0.35 + r() * 0.4), sz + Math.cos(b2 + 0.5) * l2]], [0.032, 0.02, 0.005], 4), tr); } continue; }
+      for (let k = 0; k < 5; k++) M.add(bola(h * (0.075 + r() * 0.06), 0), tom ? [0x9a1f86, 0xff6fd8] : [0x0c7a6a, 0x4ff5b0], { m: m4(px + (r() - 0.5) * h * 0.26, py + (r() - 0.3) * h * 0.16, pz + (r() - 0.5) * h * 0.26, r() * 3, r() * 3, 0, 1.2, 0.7, 1.2), brilho: 0.42, pano: 0.03, varia: 0.2 }); } };
+  [[-1.75, 1], [-1.2, 0], [-0.68, 1], [-0.13, 0], [0.41, 1], [0.95, 0], [1.5, 1]].forEach(([a, t]) => arvore(Math.PI + a, 11.9, 2.5, 3.6 + r() * 1.4, t)); arvore(-0.82, 10.2, -0.1, 4.2, 1); arvore(0.72, 9.4, -0.1, 3.7, 0);
+  const capim = (M2, d, n, y, h) => { for (let i = 0; i < n; i++) { const a = r() * TAU, dd = d + (r() - 0.5) * 0.24, x = Math.sin(a) * dd, z = Math.cos(a) * dd; for (let k = 0; k < 5; k++) { const b = r() * TAU, l = h * (0.6 + r() * 0.6), w = 0.013, px = x + (r() - 0.5) * 0.12, pz = z + (r() - 0.5) * 0.12, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([px - Math.cos(b) * w, y, pz + Math.sin(b) * w, px + Math.cos(b) * w, y, pz - Math.sin(b) * w, px + Math.sin(b) * l * 0.35, y + l, pz + Math.cos(b) * l * 0.35], 3)); M2.add(g, REAL ? [0x1c1a10, 0x6b6038] : [0x5f9a14, 0xe6f04a], { brilho: REAL ? 0 : 0.4, pano: (v) => 0.05 * lim((v.y - y) * 4) }); } } };
+  capim(M, 6.27, 70, 0.1, 0.3);
+  const B = new Malha(121); capim(B, 3.68, 60, -0.05, 0.24); // na borda do anel que afunda
+  return { malha: M.mesh(mat, 'flora'), borda: B.mesh(mat, 'capim') };
+}
+
+// grega acesa no piso. Devolve a parte fixa e a do anel que afunda; a cor vem do material.
+export function criarGlifos() {
+  const mat = new THREE.MeshBasicMaterial({ color: 0x7ff5e6, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending });
+  const faixa = (r0, r1, n) => { const p = [], pt = (u, v) => { const a = u * TAU, d = mix(r0, r1, v); return [Math.sin(a) * d, 0, Math.cos(a) * d]; }, e = 0.09, cel = 1 / n;
+    const ret = (u0, v0, u1, v1) => { const k = Math.max(1, Math.round(Math.abs(u1 - u0) * 90)); for (let i = 0; i < k; i++) { const a = mix(u0, u1, i / k), b = mix(u0, u1, (i + 1) / k); p.push(...pt(a, v0), ...pt(b, v0), ...pt(b, v1), ...pt(a, v0), ...pt(b, v1), ...pt(a, v1)); } };
+    for (let i = 0; i < n; i++) { const o = i * cel, H = (a, b, v) => ret(o + a * cel, v - e / 2, o + b * cel, v + e / 2), W = (a, v0, v1) => ret(o + a * cel - e * cel * 0.5, v0, o + a * cel + e * cel * 0.5, v1); W(0.08, 0.05, 0.95); H(0.08, 0.88, 0.95); W(0.88, 0.3, 0.95); H(0.36, 0.88, 0.3); W(0.36, 0.3, 0.66); H(0.36, 0.62, 0.66); H(0.08, 1.08, 0.05); }
+    return p; };
+  const anel = (r, w, n = 72) => { const p = []; for (let i = 0; i < n; i++) { const a = (TAU * i) / n, b = (TAU * (i + 1)) / n, q = (x, d) => [Math.sin(x) * d, 0, Math.cos(x) * d]; p.push(...q(a, r), ...q(b, r), ...q(b, r + w), ...q(a, r), ...q(b, r + w), ...q(a, r + w)); } return p; };
+  const malha = (p, y) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); const o = new THREE.Mesh(g, mat); o.position.y = y; o.renderOrder = 1; return o; };
+  const raios = []; for (let i = 0; i < 5; i++) { const a = (TAU * i) / 5 + Math.PI, c = Math.cos(a), s = Math.sin(a), w = 0.012, q = (d, l) => [s * d + c * l, 0, c * d - s * l]; raios.push(...q(0.62, -w), ...q(0.62, w), ...q(1.55, w), ...q(0.62, -w), ...q(1.55, w), ...q(1.55, -w)); }
+  return { mat, centro: malha([...faixa(1.72, 2.12, 30), ...anel(1.62, 0.018), ...anel(2.2, 0.018), ...anel(0.56, 0.015), ...raios], 0.004), fora: malha([...anel(2.86, 0.02), ...faixa(3.05, 3.4, 44), ...anel(3.5, 0.02)], 0.004) };
 }
