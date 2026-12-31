@@ -16,3 +16,7 @@ Eles foram modificados para este jogo: menos triângulos, texturas menores e com
 O Arremessador foi gerado no Tripo, no plano grátis. Se o jogo for vendido, refaça esse modelo em um plano pago.
 
 Barco, remo, lanterna, machado, escudo, cenário e demais personagens foram feitos para o jogo.
+
+No cais da versão 4, as estátuas gigantes e as dos lados reaproveitam os modelos de Caronte e do Guardião da Estela, com outra textura e luz. O portão, os degraus, as colunas, os cristais, o céu, a água, a espada celeste, o remo novo, os efeitos e a trilha foram feitos para o jogo.
+
+Na versão 5, o movimento de corpo inteiro dos chefes do duelo (`dancas.bin`) vem dos pacotes [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) e [Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html), de Quaternius, em domínio público (CC0). Os clipes foram adaptados ao esqueleto dos chefes; o caminho da lâmina no golpe é calculado pelo jogo.

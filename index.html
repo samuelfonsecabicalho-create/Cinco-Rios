@@ -10,7 +10,7 @@
   :root { color-scheme: dark; --osso: #f1ead8; --cinza: #aeb8b7; --agua: #8ff0dc; --fundo: #10181b; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--fundo); color: var(--osso); font: 400 18px/1.5 "Palatino Linotype", Palatino, "Book Antiqua", "Noto Serif", Georgia, serif; }
-  #palco { position: fixed; inset: 0; } #palco canvas { display: block; }
+  #palco { position: fixed; inset: 0; background: #000; } #palco canvas { display: block; }
   main { position: relative; min-height: 100%; width: min(34rem, 100%); padding: clamp(1.5rem, 6vh, 4rem) clamp(1.25rem, 5vw, 3.5rem); background: linear-gradient(90deg, rgba(12, 18, 21, .93) 70%, rgba(12, 18, 21, 0)); }
   h1 { font-size: clamp(2.6rem, 7vw, 4.2rem); line-height: 1; margin: 0 0 .8rem; font-weight: 700; text-wrap: balance; }
   p { margin: 0 0 1rem; max-width: 27rem; } #historia { color: var(--osso); } #versao { color: var(--agua); margin-bottom: .6rem; }
@@ -29,13 +29,14 @@
 <div id="palco"></div>
 <main>
   <h1 id="nome">Cinco Rios</h1>
-  <p id="versao">Versão 3</p>
+  <p id="versao">Versão 5: duas lâminas</p>
   <p id="historia"></p>
   <ul>
     <li><b>Libere o espaço.</b> Você precisa de 2 x 2 m livres, sem móveis, bichos ou crianças por perto.</li>
     <li><b>Prenda a cordinha</b> dos dois controles no pulso.</li>
     <li><b>Pare se enjoar.</b> Tire o headset e descanse. O jogo salva sozinho entre as hordas.</li>
   </ul>
+  <details open><summary>Como lutar</summary><p><b>Uma lâmina em cada mão.</b> Risco laranja: ponha uma lâmina nessa linha. X branco: cruze as duas. Azul: agache. Amarelo: pule. Rosa: saia de lado.</p><p><b>Combo.</b> Alterne as mãos e mude o golpe para subir o multiplicador. Braço aberto bate mais forte que pulso. Com 5 ou mais, bata com as duas juntas. Bloquear mantém o combo.</p></details>
   <p id="carregando">Acendendo as tochas…</p>
   <div class="linha" id="botoes" hidden><button id="vr" type="button" disabled>Entrar em VR</button><button id="pc" type="button">Testar no PC</button></div>
   <p id="recado" role="status"></p>
@@ -47,8 +48,10 @@
 <div id="debug" hidden><div id="dbg-texto"></div><button id="dbg-pular" type="button">Pular horda</button><button id="dbg-inv" type="button">Invencível: não</button></div>
 <script type="module">
 import * as THREE from 'three';
-import * as P from './personagens.js?v=3'; // mude o número ao trocar o arquivo, para o navegador não usar o antigo
-import * as R from './realistas.js?v=4'; // personagens realistas (arquivos modelo-*.glb) e a animação deles
+import * as P from './personagens.js?v=4'; // mude o número ao trocar o arquivo, para o navegador não usar o antigo
+import * as R from './realistas.js?v=6'; // personagens realistas (arquivos modelo-*.glb) e a animação deles
+import * as Cais from './duelo.js?v=5'; // o duelo no Cais do Crepúsculo: arena, chefes, espada e efeitos novos
+import { ampliarSom } from './som-duelo.js?v=5';
 
 /* =====================================================================
    1. CONFIG: todos os números do jogo. Mexa aqui sem tocar na lógica.
@@ -101,6 +104,7 @@ const CONFIG = {
   golpe: {
     vMin: 2,                  // m/s na ponta da arma para o golpe valer
     percursoMin: 0.25,        // caminho mínimo da mão...
+    percursoDuelo: 0.13,      // idem, com as duas lâminas do duelo
     percursoMs: 400,          // ...nesta janela de tempo
     fatorMin: 0.5, fatorFaixa: 4, // dano = base x (0,5 + limitar((v - vMin) / 4, 0, 1))
     intervaloMs: 250,         // mesma arma no mesmo inimigo
@@ -564,7 +568,7 @@ class Texto {
       if (alt <= H * 0.97) break; esc *= 0.88;
     }
     let y = (H - alt) / 2; g.textAlign = alinhar; g.textBaseline = 'top'; const x = alinhar === 'center' ? W / 2 : mg;
-    for (const p of pronto) { g.font = `${p.l.peso || 400} ${p.tam}px ${FONTE}`; g.fillStyle = p.l.cor || '#f1ead8'; g.shadowColor = 'rgba(0,0,0,.85)'; g.shadowBlur = p.tam * 0.16; g.fillText(p.t, x, y + p.tam * 0.08); y += p.tam * 1.22 + (p.folga || 0); }
+    for (const p of pronto) { g.font = `${p.l.peso || 400} ${p.tam}px ${FONTE}`; g.fillStyle = p.l.cor || '#f1ead8'; g.shadowColor = fundo ? 'rgba(0,0,0,.85)' : 'rgba(20,4,34,.6)'; g.shadowBlur = p.tam * 0.16; if (!fundo && this.contorno !== false) { g.lineJoin = 'round'; g.lineWidth = p.tam * 0.16; g.strokeStyle = 'rgba(30,8,44,.42)'; g.strokeText(p.t, x, y + p.tam * 0.08); } g.fillText(p.t, x, y + p.tam * 0.08); y += p.tam * 1.22 + (p.folga || 0); }
     g.shadowBlur = 0; this.tex.needsUpdate = true;
   }
 }
@@ -590,6 +594,10 @@ class Mundo {
     this._f0 = new THREE.Color(); this._f1 = new THREE.Color(); this.escuro = 0;
     this.#manchas(); this.#detritos(); this.#ondas();
     this.animo = 0; this.qualidade = 0; this.aplicarCores();
+  }
+  // dois palcos: o anfiteatro da campanha e o cais do duelo
+  mudarPalco(arena, cais) {
+    this.cais = cais; this.finos = cais; this.det.material.blending = cais ? THREE.AdditiveBlending : THREE.NormalBlending; this.det.material.transparent = cais; this.det.material.depthWrite = !cais; this.det.material.needsUpdate = true; this.grupoArena.visible = !cais; arena.grupo.visible = cais; const f = this.cena.fog; if (cais) { this.cena.background = null; f.color.set(0xb25a86); f.near = 14; f.far = 90; this.ceu.color.set(0xb79ae0); this.ceu.groundColor.set(0x5a3a66); this.ceu.intensity = 1.15; this.sol.color.set(0xffc9a0); this.sol.intensity = 2.3; this.sol.position.set(-3.2, 4.2, 5.2); this.luzMovel.intensity = 0; for (const l of this.luzes) l.visible = false; } else { this.cena.background = new THREE.Color(this.clima.nevoa); this.sol.position.set(-3, 6, 4); for (const l of this.luzes) l.visible = true; this.#climaPara(1); }
   }
   mudarClima(nome, ja = false) {
     this.climaNome = nome; this.clima = CONFIG.clima[nome] || CONFIG.clima.padrao; for (const k of Object.keys(this.obst)) this.obst[k].malha.visible = k === nome;
@@ -622,7 +630,7 @@ class Mundo {
     this.manchas = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, toneMapped: false }), 14); this.manchas.frustumCulled = false; this.manchas.renderOrder = 1; this.nMancha = 0; this.cena.add(this.manchas); this._m = new THREE.Matrix4();
   }
   limparManchas() { this.nMancha = 0; }
-  mancha(x, z, r) { if (this.nMancha < 14) { const e = this._m.elements; e[0] = r; e[5] = 1; e[10] = r; e[12] = x; e[13] = 0.006 + this.nMancha * 0.0006; e[14] = z; e[15] = 1; this.manchas.setMatrixAt(this.nMancha++, this._m); } }
+  mancha(x, z, r) { if (!this.cais && this.nMancha < 14) { const e = this._m.elements; e[0] = r; e[5] = 1; e[10] = r; e[12] = x; e[13] = 0.006 + this.nMancha * 0.0006; e[14] = z; e[15] = 1; this.manchas.setMatrixAt(this.nMancha++, this._m); } }
   fecharManchas() { this.manchas.count = this.nMancha; this.manchas.visible = this.nMancha > 0; this.manchas.instanceMatrix.needsUpdate = true; }
 
   /* detritos: até 140 blocos com gravidade, em uma malha só */
@@ -632,7 +640,7 @@ class Mundo {
     this._cor = new THREE.Color(); this.det.visible = false;
   }
   soltar(x, y, z, qtd, cor, { vel = 1.8, tam = 0.022, vida = 0.7, grav = 6, sobe = 1.2 } = {}) {
-    this._cor.set(cor); this.det.visible = true;
+    this._cor.set(cor); if (this.finos) tam *= 0.62; this.det.visible = true;
     for (let k = 0; k < qtd; k++) {
       const i = this.iDet; this.iDet = (this.iDet + 1) % this.nDet; const a = Math.random() * TAU, b = Math.random() * 2 - 1, r = Math.sqrt(1 - b * b), v = vel * (0.4 + Math.random() * 0.8);
       this.dp[i * 3] = x; this.dp[i * 3 + 1] = y; this.dp[i * 3 + 2] = z; this.dv[i * 3] = Math.cos(a) * r * v; this.dv[i * 3 + 1] = b * v * 0.6 + sobe; this.dv[i * 3 + 2] = Math.sin(a) * r * v;
@@ -645,7 +653,7 @@ class Mundo {
     for (let i = 0; i < this.nDet; i++) {
       if (this.dvida[i] <= 0) continue; this.dvida[i] -= dt; const k = i * 3; this.dv[k + 1] -= this.dg[i] * dt;
       for (let j = 0; j < 3; j++) this.dp[k + j] += this.dv[k + j] * dt; if (this.dp[k + 1] < 0.02) { this.dp[k + 1] = 0.02; this.dv[k + 1] *= -0.35; this.dv[k] *= 0.7; this.dv[k + 2] *= 0.7; }
-      o.position.set(this.dp[k], this.dp[k + 1], this.dp[k + 2]); o.rotation.set(this.dvida[i] * 9 + i, this.dvida[i] * 7, i); o.scale.setScalar(this.dvida[i] > 0 ? this.dtam[i] * Math.min(1, (this.dvida[i] / this.dtot[i]) * 2) : 0.0001); o.updateMatrix(); this.det.setMatrixAt(i, o.matrix); vivos++;
+      o.position.set(this.dp[k], this.dp[k + 1], this.dp[k + 2]); o.rotation.set(this.dvida[i] * 9 + i, this.dvida[i] * 7, i); const te = this.dvida[i] > 0 ? this.dtam[i] * Math.min(1, (this.dvida[i] / this.dtot[i]) * 2) : 0.0001; o.scale.set(te * 0.22, te * (0.9 + (i % 5) * 0.28), te * 0.22); o.updateMatrix(); this.det.setMatrixAt(i, o.matrix); vivos++;
     }
     this.det.instanceMatrix.needsUpdate = true; this.det.visible = vivos > 0;
   }
@@ -752,13 +760,14 @@ class EntradaPC extends Entrada {
     if (c === 'Space') this.pular(); if (c === 'KeyF') this.especial(); if (c === 'KeyQ') this.pediuTroca = true; if (c === 'KeyV') this.pediuAvanco = true; if (c === 'KeyE') this.golpear('estocada'); if (c === 'KeyR') this.golpear('vertical'); if (c === 'KeyP' || c === 'KeyY') this.pediuPausa = true;
   }
   pular() { if (this.yPulo === 0) this.vPulo = 2.7; }
-  golpear(tipo, forca = 1) { if (this.golpeAtual || this.especialT >= 0) { this.fila = tipo || 'auto'; this.filaForca = forca; return; } if (!tipo || tipo === 'auto') tipo = ['direita', 'esquerda', 'vertical'][this.vez++ % 3]; this.golpeAtual = tipo; this.forca = forca; this.tGolpe = 0; this.de = { ...this.at }; }
+  golpear(tipo, forca = 1) { if (this.golpeAtual || this.especialT >= 0) { this.fila = tipo || 'auto'; this.filaForca = forca; return; } const auto = !tipo || tipo === 'auto'; if (this.duasLaminas) { this.maoG = this.pedeMao ?? (this.maoG ? 0 : 1); this.pedeMao = null; if (auto) tipo = ['direita', 'diag1', 'vertical', 'diag1', 'esquerda'][this.vez++ % 5]; } else { this.maoG = 0; if (auto) tipo = ['direita', 'esquerda', 'vertical'][this.vez++ % 3]; } this.golpeAtual = tipo; this.forca = forca; this.tGolpe = 0; this.de = { ...(this.maoG === 1 ? this.as || this.at : this.at) }; }
   especial() { if (this.especialT < 0) { this.especialT = 0; this.golpeAtual = null; } }
   darPasso(x, z) { this.passoAlvo.set(x, 0, z); }
   // pose da mão que segura a arma: posição (x, y, z) e direção da arma (az: lado, el: altura)
   static pose(tipo, k, o) {
     if (tipo === 'direita' || tipo === 'esquerda') { const s = tipo === 'direita' ? 1 : -1; o.x = 0.12 + s * misturar(0.36, -0.32, k); o.y = 1.14; o.z = -0.18 - 0.32 * Math.sin(Math.PI * (0.15 + k * 0.7)); o.az = s * misturar(1.45, -1.25, k); o.el = 0.05; }
     else if (tipo === 'vertical') { o.x = 0.14; o.y = misturar(1.66, 0.92, k); o.z = -0.1 - 0.4 * Math.sin(Math.PI * (0.1 + k * 0.6)); o.az = -0.05; o.el = misturar(1.75, -0.5, k); }
+    else if (tipo === 'diag1' || tipo === 'diag2') { const s = tipo === 'diag1' ? 1 : -1; o.x = 0.12 + s * misturar(0.30, -0.26, k); o.y = misturar(1.42, 0.98, k); o.z = -0.18 - 0.32 * Math.sin(Math.PI * (0.15 + k * 0.7)); o.az = s * misturar(1.0, -0.85, k); o.el = misturar(0.85, -0.65, k); }
     else { o.x = misturar(0.26, 0.1, k); o.y = 1.12; o.z = misturar(-0.1, -0.72, k); o.az = -0.05; o.el = 0.05; }
   }
   atualizar(dt, agora) {
@@ -773,12 +782,16 @@ class EntradaPC extends Entrada {
     else if (this.golpeAtual) {
       const prep = 0.3, dur = (this.golpeAtual === 'estocada' ? 0.17 : 0.3) / this.forca; this.tGolpe += dt; EntradaPC.pose(this.golpeAtual, limitar((this.tGolpe - prep) / dur), o); duro = true; if (this.tGolpe < prep) { const k = suave(0, 1, this.tGolpe / prep); for (const c in o) o[c] = misturar(this.de[c], o[c], k); } // recolhe a arma e solta
       if (this.tGolpe > prep + dur + 0.05) { this.golpeAtual = null; if (this.fila) { const f = this.fila; this.fila = null; this.golpear(f, this.filaForca); } }
-    } else if (this.bloquear) { const l = this.linhaPedida; o.z = -0.45; if (l === null) { o.x = 0.36; o.y = 1.2; o.az = -1.5; o.el = 0.22; } else { o.x = -0.3 * Math.cos(l); o.y = 1.2 - 0.3 * Math.sin(l); o.az = 1.5; o.el = Math.min(l, 1.5); } } else { o.x = 0.26; o.y = 0.95; o.z = -0.22; o.az = 0.3; o.el = 1.25; }
-    const a = this.at, q = duro ? 1 : Math.min(1, dt * 16); for (const c in o) a[c] += (o[c] - a[c]) * q;
+    } else if (this.bloquear) { const l = this.linhaPedida; o.z = -0.45; if (l === null) { o.x = 0.36; o.y = 1.2; o.az = -1.5; o.el = 0.22; } else if (l === 'x') { o.x = 0.30; o.y = 0.96; o.z = -0.42; o.az = -1.5; o.el = 0.80; } else { o.x = -0.3 * Math.cos(l); o.y = 1.2 - 0.3 * Math.sin(l); o.az = 1.5; o.el = Math.min(l, 1.5); } } else { o.x = 0.26; o.y = 0.95; o.z = -0.22; o.az = 0.3; o.el = 1.25; }
+    const a = this.at, ds = this.duasLaminas; let q = duro ? 1 : Math.min(1, dt * 16); if (ds && !this.as) this.as = { ...this.at };
+    if (ds) { // duas lâminas: a mão que não golpeia fica em guarda; dupla = as duas juntas, espelhadas
+      const R0 = this._r0 || (this._r0 = { x: 0.26, y: 0.95, z: -0.22, az: 0.3, el: 1.25 }), as = this.as, x = this.bloquear && this.linhaPedida === 'x', g = this.golpeAtual ? (this.maoG === 2 ? 2 : this.maoG === 1 ? 1 : 0) : this.especialT >= 0 || x ? 2 : 0, qs = Math.min(1, dt * 16), al = (m) => (g === 2 || g === m ? o : m === 1 && this.bloquear ? this._r1 || (this._r1 = { x: 0.32, y: 0.92, z: -0.16, az: 0.5, el: 1.2 }) : R0);
+      const t0 = al(0), t1 = al(1), q0 = t0 === o ? q : qs, q1 = t1 === o ? q : qs; for (const c in o) { a[c] += (t0[c] - a[c]) * q0; as[c] += (t1[c] - as[c]) * q1; }
+    } else for (const c in o) a[c] += (o[c] - a[c]) * q;
     const s = this.canhoto ? -1 : 1, base = this.yPulo - cair * 0.85;
     this.#mao(dom, a.x * s, a.y * k + base, a.z, a.az * s, a.el, agora);
     const cajado = this.doisPunhos; this._d.set(Math.sin(a.az * s) * Math.cos(a.el), Math.sin(a.el), -Math.cos(a.az * s) * Math.cos(a.el));
-    if (cajado) this.#mao(sec, a.x * s + this._d.x * 0.42, a.y * k + base + this._d.y * 0.42, a.z + this._d.z * 0.42, a.az * s, a.el, agora);
+    if (ds) { const b = this.as; this.#mao(sec, -b.x * s, b.y * k + base, b.z, -b.az * s, b.el, agora); } else if (cajado) this.#mao(sec, a.x * s + this._d.x * 0.42, a.y * k + base + this._d.y * 0.42, a.z + this._d.z * 0.42, a.az * s, a.el, agora);
     else if (altoS) this.#mao(sec, -a.x * s, a.y * k + base, a.z, 0, 1, agora); else this.#mao(sec, this.bloquear ? -0.06 * s : -0.28 * s, (this.bloquear ? 1.2 : 0.95) * k + base, this.bloquear ? -0.42 : -0.3, 0, 1.45, agora);
     sec.gripAgora = false; sec.grip = cajado; dom.gripAgora = false; dom.grip = false; if (this.pediuTroca) { this.pediuTroca = false; dom.gripAgora = true; this.trocaT = 1; } else this.trocaT = 0;
     this.pausa = this.pediuPausa; this.pediuPausa = false; this.girar = 0; this.avancar = !!this.pediuAvanco; this.pediuAvanco = false;
@@ -863,7 +876,27 @@ class Jogador {
 function calcularDano({ base, v, vMin = CONFIG.golpe.vMin, umaMao = 1, pacto = 1, triplo = 1 }) {
   const G = CONFIG.golpe; return base * (G.fatorMin + limitar((v - vMin) / G.fatorFaixa)) * umaMao * pacto * triplo;
 }
-const golpeVale = (v, percurso, vMin = CONFIG.golpe.vMin) => v >= vMin && percurso >= CONFIG.golpe.percursoMin;
+const golpeVale = (v, percurso, vMin = CONFIG.golpe.vMin) => v >= vMin && percurso >= (golpeVale.duelo ? CONFIG.golpe.percursoDuelo : CONFIG.golpe.percursoMin); // no duelo as lâminas são longas: um golpe compacto já vale
+
+// A lâmina da outra mão, no duelo: as mesmas contas da primeira, com o próprio rastro.
+class LaminaPar {
+  constructor(ar) { this.ar = ar; this.jogo = ar.jogo; for (const k of ['a', 'b', 'a0', 'b0', 'la', 'lb', 'dir', 'dA', 'dB', 'ult']) this[k] = new V3(); this.histB = new Historico(24); this.vA = this.vB = this.v = this.percurso = this.arco = 0; this.doisPunhos = false; this.balancando = false; this.tBalanco = -9; this.pontaBalanco = 1; this.novo = true; this.maoAtiva = false; this.iDom = 0; this.id = 'celeste2'; this.malha = null; this.fita = null; }
+  get cfg() { return CONFIG.armas.celeste2; }
+  tipoDoGolpe(vel, ax, az) { return this.ar.tipoDoGolpe(vel, ax, az); }
+  atualizar(dt, agora, m, i, esc) {
+    const J = this.jogo, ar = this.ar, aj = J.save.ajustes, rig = J.jogador.rig, liga = ar.id === 'celeste' && ar.visivel && m.ativo; this.iDom = i; this.maoAtiva = liga; if (this.malha) this.malha.visible = liga; if (!liga) { this.novo = true; this.v = 0; this.balancando = false; if (this.fita && !this.fita.livre && !this.fita.solto) this.fita.soltar(); if (this.fita) this.fita.atualizar(dt); return; }
+    const g = aj.angulo * GRAU, comp = this.cfg.comp * esc; this.dir.set(0, -Math.sin(g), -Math.cos(g)).applyQuaternion(m.quat); this.la.copy(m.pos); this.lb.copy(m.pos).addScaledVector(this.dir, comp); if (this.novo) this.histB.limpar(); this.histB.guardar(this.lb, agora);
+    this.a0.copy(this.a); this.b0.copy(this.b); this.a.copy(this.la).applyMatrix4(rig.matrixWorld); this.b.copy(this.lb).applyMatrix4(rig.matrixWorld); if (this.novo) { this.a0.copy(this.a); this.b0.copy(this.b); this.ult.copy(this.lb); this.novo = false; }
+    this.vB = this.histB.velocidade(0.034, this.dB); this.dB.applyAxisAngle(EIXO_Y, rig.rotation.y); this.v = this.vB; this.percurso = m.hist.percurso(CONFIG.golpe.percursoMs / 1000); this.arco = medirArco(this, this.lb, aj.vMin, this.la); this.tocarBalanco = false;
+    if (!this.balancando && golpeVale(this.v, this.percurso, aj.vMin)) { this.balancando = true; this.tBalanco = agora; this.tocarBalanco = true; J.som.balanco(this.v); } else if (this.balancando && this.v < aj.vMin * 0.6) this.balancando = false;
+    if (this.malha) { ar._y.copy(this.dir); ar._z.set(1, 0, 0).applyQuaternion(m.quat); ar._x.crossVectors(ar._y, ar._z).normalize(); ar._z.crossVectors(ar._x, ar._y); ar._m.makeBasis(ar._x, ar._y, ar._z); this.malha.quaternion.setFromRotationMatrix(ar._m); this.malha.position.copy(m.pos); this.malha.scale.setScalar(esc * this.cfg.comp / 0.98); const u = this.malha.material.uniforms; u.uCarga.value += (limitar((this.v - 1.2) / 6) - u.uCarga.value) * Math.min(1, dt * 14); u.uCheio.value = aproximar(u.uCheio.value, J.especial && J.especial.cheio ? 1 : 0, dt * 2); }
+    if (this.fita) { const f = this.fita; if (this.balancando) { if (f.livre || f.solto) f.comecar(Cais.DUELO.cor.jogador2); ar._v.lerpVectors(this.a, this.b, 0.42); f.v = limitar((this.v - 1.2) / 4, 0.25, 1); f.por(ar._v, this.b); } else if (!f.livre && !f.solto) f.soltar(); f.atualizar(dt); }
+  }
+}
+// quanto a ponta já andou neste golpe: braço aberto vale mais que pulso
+// a conta recomeça quando a lâmina volta: sacudir a mão não soma. curso = quanto a própria mão andou no mesmo golpe
+function medirArco(o, ponta, vMin, mao) { const d = o.ult.distanceTo(ponta), m = o.dB, r = o._rumo || (o._rumo = new V3()), h = o._mao || (o._mao = mao.clone()), e = h.distanceTo(mao); o.ult.copy(ponta); h.copy(mao); const volta = r.dot(m) < 0; r.lerp(m, volta ? 1 : 0.35); const ag = o.jogo ? o.jogo.agora : performance.now() / 1000; if (volta) { o.ritmo = Math.min(2, ag - (o.tVolta ?? -9)); o.tVolta = ag; o.curso = e; return d; } if (o.v > vMin * 0.6) { o.curso = Math.min(3, (o.curso || 0) + e); return Math.min(4, o.arco + d); } o.curso = Math.max(0, (o.curso || 0) - 0.05); return Math.max(0, o.arco - 0.12); }
+const golpeCurto = (A) => A.arco < 0.28 || ((A.arco < 0.62 || (A.curso || 0) < 0.17) && (A.ritmo ?? 2) < 0.30);
 
 class Arsenal {
   constructor(jogo) {
@@ -875,14 +908,15 @@ class Arsenal {
     for (const k in this.malhas) { this.malhas[k].visible = false; this.malhas[k].frustumCulled = false; rig.add(this.malhas[k]); }
     this.escudo = pj ? pj.escudo() : P.criarEscudo(w.mArma); this.escudo.visible = false; rig.add(this.escudo); this.escudoPos = new V3(); this.escudoN = new V3(0, 0, 1); this.escudoAtivo = false;
     this.mMaos = [-1, 1].map((s) => { const m = pj ? pj.mao() : P.criarMao(w.mSempre, 1); if (s < 0) m.scale.x = -1; const g = new THREE.Group(); g.add(m); rig.add(g); return g; });
-    this._x = new V3(); this._y = new V3(); this._z = new V3(); this._m = new THREE.Matrix4(); this._v = new V3(); this.#rastro(); this.#pulso();
+    this._x = new V3(); this._y = new V3(); this._z = new V3(); this._m = new THREE.Matrix4(); this._v = new V3(); this.#rastro(); this.#pulso(); this.ult = new V3(); this.arco = 0; this.par = new LaminaPar(this); this._um = [this]; this._dois = [this, this.par];
   }
   get cfg() { return CONFIG.armas[this.modo === 'marreta' ? 'marreta' : this.ativa]; }
   get id() { return this.modo === 'marreta' ? 'marreta' : this.ativa; }
+  get armas() { return this.par.maoAtiva ? this._dois : this._um; } // tudo o que corta agora
   temEspada() { return this.jogo.save.perm.espada || this.jogo.tudoLiberado; }
   temEscudo() { return this.jogo.save.perm.escudo || this.jogo.tudoLiberado; }
   trocar() {
-    if (this.modo === 'marreta') return; if (!this.temEspada()) { this.jogo.vibrar(this.iDom, 0.2, 60); return; }
+    if (this.modo === 'marreta' || this.ativa === 'celeste') return; if (!this.temEspada()) { this.jogo.vibrar(this.iDom, 0.2, 60); return; }
     this.ativa = this.ativa === 'cajado' ? 'espada' : 'cajado'; this.doisPunhos = false; this.novo = true; if (this.jogo.save.descida) this.jogo.save.descida.arma = this.ativa; this.jogo.som.toque(null); this.jogo.vibrar(this.iDom, 0.5, 50);
   }
   atualizar(dt, agora, ent) {
@@ -904,13 +938,13 @@ class Arsenal {
     // velocidade medida no espaço real (andar no analógico não conta como golpe)
     this.vA = c.pega ? this.histA.velocidade(0.034, this.dA) : 0; this.vB = this.histB.velocidade(0.034, this.dB); this.dA.applyAxisAngle(EIXO_Y, rig.rotation.y); this.dB.applyAxisAngle(EIXO_Y, rig.rotation.y); this.v = Math.max(this.vA, this.vB);
     const jan = CONFIG.golpe.percursoMs / 1000; this.percurso = dom.hist.percurso(jan); if (this.doisPunhos) this.percurso = Math.max(this.percurso, sec.hist.percurso(jan));
-    this.tocarBalanco = false; if (!this.balancando && golpeVale(this.v, this.percurso, aj.vMin)) { this.balancando = true; this.tBalanco = agora; this.pontaBalanco = this.vB >= this.vA ? 1 : 0; this.tocarBalanco = true; if (this.id !== 'marreta') J.som.balanco(this.v); } else if (this.balancando && this.v < aj.vMin * 0.6) this.balancando = false;
+    this.arco = medirArco(this, this.lb, aj.vMin, dom.pos); this.tocarBalanco = false; if (!this.balancando && golpeVale(this.v, this.percurso, aj.vMin)) { this.balancando = true; this.tBalanco = agora; this.pontaBalanco = this.vB >= this.vA ? 1 : 0; this.tocarBalanco = true; if (this.id !== 'marreta') J.som.balanco(this.v); } else if (this.balancando && this.v < aj.vMin * 0.6) this.balancando = false;
     // desenho
     const base = this.id === 'cajado' && (J.save.perm.duplo) ? 'duplo' : this.id === 'espada' && J.save.perm.vento ? 'vento' : this.id;
     for (const k in this.malhas) this.malhas[k].visible = this.visivel && k === base && dom.ativo;
-    const m = this.malhas[base]; this._y.copy(this.dir); this._z.set(1, 0, 0).applyQuaternion(dom.quat); this._x.crossVectors(this._y, this._z).normalize(); this._z.crossVectors(this._x, this._y); this._m.makeBasis(this._x, this._y, this._z); m.quaternion.setFromRotationMatrix(this._m); m.position.copy(dom.pos); m.scale.setScalar(this.id === 'cajado' || this.id === 'espada' ? esc : 1);
+    const m = this.malhas[base]; this._y.copy(this.dir); this._z.set(1, 0, 0).applyQuaternion(dom.quat); this._x.crossVectors(this._y, this._z).normalize(); this._z.crossVectors(this._x, this._y); this._m.makeBasis(this._x, this._y, this._z); m.quaternion.setFromRotationMatrix(this._m); m.position.copy(dom.pos); m.scale.setScalar(this.id === 'marreta' ? 1 : esc); if (this.id === 'celeste' && this.fita) { const u = m.material.uniforms; u.uCarga.value += (limitar((this.v - 1.2) / 6) - u.uCarga.value) * Math.min(1, dt * 14); u.uCheio.value = aproximar(u.uCheio.value, J.especial && J.especial.cheio ? 1 : 0, dt * 2); }
     for (let i = 0; i < 2; i++) { const o = this.mMaos[i], h = ent.maos[i]; o.visible = h.ativo; o.position.copy(h.pos); o.quaternion.copy(h.quat); o.scale.setScalar(misturar(0.8, 1, limitar(esc))); }
-    this.#escudo(sec, esc, 1 - d); this.#desenharRastro(dt); this.pulso.position.copy(ent.maos[0].pos); this.pulso.quaternion.copy(ent.maos[0].quat); this.pulso.visible = ent.maos[0].ativo;
+    this.par.atualizar(dt, agora, sec, 1 - d, esc); this.#escudo(sec, esc, 1 - d); this.#desenharRastro(dt); this.pulso.position.copy(ent.maos[0].pos); this.pulso.quaternion.copy(ent.maos[0].quat); this.pulso.visible = ent.maos[0].ativo;
   }
   // grip com a mão nas costas ou na cintura troca de arma
   #zonaDeTroca(ent, m, sec) {
@@ -938,6 +972,9 @@ class Arsenal {
     this.rastro = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false, fog: false })); this.rastro.frustumCulled = false; this.rastro.visible = false; this.rastro.renderOrder = 4; this.jogo.mundo.cena.add(this.rastro); this.rf = 0;
   }
   #desenharRastro(dt) {
+    if (this.fita) { // fita de luz atrás da ponta
+      const f = this.fita, corta = this.balancando && this.id !== 'marreta' && this.visivel; if (corta) { const pt = this.pontaBalanco ? this.b : this.a, ot = this.pontaBalanco ? this.a : this.b; if (f.livre || f.solto) f.comecar(this.jogo.especial && this.jogo.especial.cheio && !this.jogo.cais ? 0xffd070 : Cais.DUELO.cor.jogador); this._v.lerpVectors(ot, pt, this.id === 'cajado' ? 0.62 : 0.42); f.v = limitar((this.v - 1.2) / 4, 0.25, 1); f.por(this._v, pt); } else if (!f.livre && !f.solto) f.soltar(); f.atualizar(dt); this.rastro.visible = false; return;
+    }
     const p = this.rp, c = this.rc, n = this.nR; this.rf = aproximar(this.rf, this.balancando && this.id !== 'marreta' && this.visivel ? limitar((this.v - 1.5) / 5) : 0, dt * 8);
     const pt = this.pontaBalanco ? this.b : this.a, ot = this.pontaBalanco ? this.a : this.b;
     for (let i = n * 6 - 1; i >= 6; i--) { p[i] = p[i - 6]; c[i] = c[i - 6] * 0.85; }
@@ -947,8 +984,8 @@ class Arsenal {
   }
   // pulso esquerdo: o fio dourado é a vida; no mostrador, dracmas e especial
   #pulso() {
-    const g = this.pulso = new THREE.Group(); this.jogo.jogador.rig.add(g); this.fio = P.criarFio(this.jogo.mundo.mSempre, 7, 0.043); this.fio.position.set(-0.018, 0.086, 0.004); g.add(this.fio);
-    this.mostrador = new Texto(0.11, 0.07, { px: 2200 }); const m = this.mostrador.malha; this._m.makeBasis(this._x.set(0, -1, 0), this._y.set(0, 0, 1), this._z.set(-1, 0, 0)); m.quaternion.setFromRotationMatrix(this._m); m.position.set(-0.075, 0.145, 0); g.add(m); this.fioVisivel = true; this.mostra = -1;
+    const g = this.pulso = new THREE.Group(); this.jogo.jogador.rig.add(g); this.fio = P.criarFio(this.jogo.mundo.mSempre, 7, 0.043); if (this.pecas) { this.fio.position.set(-0.020, 0.150, 0.046); this.fio.scale.set(1.0, 0.72, 1.12); this.fio.rotation.x = 0.5; } else this.fio.position.set(-0.018, 0.086, 0.004); g.add(this.fio); // em volta do punho da luva
+    this.mostrador = new Texto(0.11, 0.07, { px: 2200 }); const m = this.mostrador.malha; this._m.makeBasis(this._x.set(0, -1, 0), this._y.set(0, 0, 1), this._z.set(-1, 0, 0)); m.quaternion.setFromRotationMatrix(this._m); if (this.pecas) { m.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(this._v.set(1, 0, 0), 0.5)); m.position.set(-0.078, 0.222, 0.088); } else m.position.set(-0.075, 0.145, 0); g.add(m); this.fioVisivel = true; this.mostra = -1;
   }
   mostrarPulso(vida, vidaMax, dracmas, especial, visivel = true) {
     this.fio.visible = visivel; this.mostrador.malha.visible = visivel && this.modo !== 'nada'; if (!visivel) return; const k = Math.round(vida) + vidaMax * 1e3 + Math.round(especial) * 1e6 + dracmas * 1e9; if (k === this.mostra) return; this.mostra = k; this.fio.userData.revelar(limitar(vida / vidaMax));
@@ -1021,10 +1058,10 @@ const difLinha = (a, b) => Math.abs(((((a - b + Math.PI / 2) % Math.PI) + Math.P
 
 // Um ataque em andamento: aviso, contato e resultado
 class Ataque {
-  constructor(jogo) { this.jogo = jogo; this.ativo = false; this.aviso = new Aviso(jogo.mundo.cena); this.dir = new V3(); this.alvo0 = new V3(); this.p = new V3(); this.q = new V3(); this.k = 0; }
+  constructor(jogo) { this.jogo = jogo; this.ativo = false; this.aviso = new Cais.AvisoLuz(jogo.mundo.cena); this.dir = new V3(); this.alvo0 = new V3(); this.p = new V3(); this.q = new V3(); this.k = 0; }
   // opcoes: aviso (duração), alcance, dano, folga (atraso extra)
   iniciar(dono, tipo, { dano, alcance = 1.9, dur = null, vibra = true } = {}) {
-    const J = this.jogo, j = J.jogador; this.dono = dono; this.tipo = tipo; this.dano = dano; this.alcance = alcance * j.escala; this.t = 0; this.k = 0; this.ativo = true; this.resolvido = false; this.contato = -1; this.aparouEm = -9; this.dentroEm = -9; this.dentroNoContato = false; this.defesa = 0;
+    const J = this.jogo, j = J.jogador; this.dono = dono; this.tipo = tipo; this.dano = dano; this.alcance = alcance * j.escala; this.t = 0; this.k = 0; this.ativo = true; this.resolvido = false; this.contato = -1; this.aparouEm = -9; this.dentroEm = -9; this.dentroNoContato = false; this.defesa = 0; this.com = null;
     this.d0 = Math.hypot(j.pos.x - dono.pos.x, j.pos.z - dono.pos.z); this.dir.set((j.pos.x - dono.pos.x) / (this.d0 || 1), 0, (j.pos.z - dono.pos.z) / (this.d0 || 1)); this.alvo0.copy(j.pos);
     this.fora = J.foraDaVisao(dono.pos); let w = dur !== null ? dur : J.tempoDeAviso(); if (this.fora) w = Math.max(w, CONFIG.avisos.foraDaVisao); this.dur = w; this.ang = Math.atan2(this.dir.x, this.dir.z); this.real = 0;
     this.origem = null; this.linha = tipo === 'direto' ? LINHAS[Math.floor(Math.random() * LINHAS.length)] : 0; this.alinhou = false; this.aviso.linha = this.linha; this.aviso.mostrar(tipo); this.p.set(dono.pos.x, 1.3 * j.escala, dono.pos.z); J.som.aviso(tipo, this.p, w); if (this.fora && vibra) { J.vibrar(0, 0.25, 90); J.vibrar(1, 0.25, 90); }
@@ -1041,29 +1078,40 @@ class Ataque {
   #caminho() { const j = this.jogo.jogador, h = j.altura, o = this.dono.pos; if (this.tipo === 'vertical') { this.p.set(o.x + this.dir.x * 0.3, h * 1.3, o.z + this.dir.z * 0.3); this.q.set(j.pos.x, j.pos.y + 0.06, j.pos.z); } else { this.p.set(o.x + this.dir.x * 0.3, h * 0.8, o.z + this.dir.z * 0.3); this.q.set(j.pos.x, j.pos.y - 0.2 * h, j.pos.z); } }
   atualizar(dt, agora) {
     if (!this.ativo) return; const J = this.jogo, j = J.jogador, A = J.arsenal, D = CONFIG.defesa; this.t += dt; this.real += dt; this.k = Math.min(1, this.t / this.dur);
-    const defensavel = this.tipo === 'direto' || this.tipo === 'vertical', dist = Math.hypot(j.pos.x - this.dono.pos.x, j.pos.z - this.dono.pos.z); if (!this.resolvido || this.contato < 0) this.aviso.por(this.dono.pos.x, this.dono.pos.z, this.ang, Math.min(this.d0, Math.max(dist, this.d0 - 1.4)), j.altura, this.k);
+    const defensavel = this.tipo === 'direto' || this.tipo === 'vertical' || this.tipo === 'cruz', dist = Math.hypot(j.pos.x - this.dono.pos.x, j.pos.z - this.dono.pos.z); if (!this.resolvido || this.contato < 0) this.aviso.por(this.dono.pos.x, this.dono.pos.z, this.ang, J.cais ? Math.min(this.d0, dist) : Math.min(this.d0, Math.max(dist, this.d0 - 1.4)), j.altura, this.k);
     if (this.contato < 0) {
       if (this.naArea()) this.dentroEm = agora;
-      if (defensavel && this.falta < D.apararMs / 1000 + 0.02 && A.id !== 'marreta') { this.#caminho(); if (A.v > D.apararV && distSegmentos(A.a, A.b, this.p, this.q) < 0.27 * j.escala) this.aparouEm = agora; }
+      if (defensavel && this.falta < D.apararMs / 1000 + 0.02 && A.id !== 'marreta') for (const W of A.armas) { if (J.cais && !(this.tipo === 'direto' && this.#naLinha(W))) continue; this.#caminho(); if (W.v > D.apararV && distSegmentos(W.a, W.b, this.p, this.q) < 0.27 * j.escala) { this.aparouEm = agora; this.aparouT = this.t; this.com = W; } }
       if (this.t >= this.dur) {
         this.contato = agora; this.dentroNoContato = this.naArea(); J.som.varrida(this.dono.pos); if (this.dono.aoGolpear) this.dono.aoGolpear(this);
-        if (defensavel) { if (this.dentroNoContato && this.aparouEm < 0) this.defesa = this.#bloqueio(); this.#resolver(agora); }
+        if (defensavel) { if (this.dentroNoContato && !(this.aparouEm > 0 && this.t - this.aparouT <= D.apararMs / 1000 + 0.02)) { this.aparouEm = -9; this.defesa = this.#bloqueio(); } this.#resolver(agora); }
       }
       return;
     }
     if (!this.resolvido && agora - this.contato >= CONFIG.corpo.toleranciaMs / 1000) this.#resolver(agora); // alto e baixo esperam a tolerância
     this.aviso.m1.opacity *= 0.82; this.aviso.m2.opacity *= 0.82; if (this.resolvido && this.aviso.m1.opacity < 0.03) this.encerrar();
   }
+  // no duelo do cais, aparar pede a lâmina na linha do aviso; balançar de qualquer jeito não defende
+  #naLinha(A) { const L = A.a.distanceTo(A.b) || 1, cy = (A.b.y - A.a.y) / L, lado = ((A.b.x - A.a.x) * this.dir.z - (A.b.z - A.a.z) * this.dir.x) / L; return Math.hypot(lado, cy) > 0.5 && difLinha(Math.atan2(cy, lado), this.linha) < (CONFIG.quebra.anguloBloqueio + 4) * GRAU; }
   #bloqueio() { // quanto do dano é segurado, de 0 a 1 (antes dos pactos)
-    const J = this.jogo, A = J.arsenal, j = J.jogador, D = CONFIG.defesa; if (A.id === 'marreta') return 0; this.#caminho();
+    const J = this.jogo, A = J.arsenal; if (A.id === 'marreta') return 0; this.#caminho(); if (this.tipo === 'cruz') { if (this.cruzadas()) { this.alinhou = true; this.com = A; return 1; } return 0; }
+    let m = 0; for (const W of A.armas) { const q = this.#segura(W); if (q > m) { m = q; this.com = W; } if (this.alinhou) break; } return m;
+  }
+  // as duas lâminas formando um X na frente do corpo
+  cruzadas() {
+    const A = this.jogo.arsenal, B = A.par, j = this.jogo.jogador; if (!B.maoAtiva) return false; const an = (W) => { const L = W.a.distanceTo(W.b) || 1, cy = (W.b.y - W.a.y) / L, l = ((W.b.x - W.a.x) * this.dir.z - (W.b.z - W.a.z) * this.dir.x) / L; return Math.hypot(l, cy) < 0.5 ? null : Math.atan2(cy, l); }, x = an(A), y = an(B); if (x === null || y === null) return false;
+    return difLinha(x, y) > 42 * GRAU && distSegmentos(A.a, A.b, B.a, B.b) < 0.30 * j.escala && Math.min(distSegmentos(A.a, A.b, this.p, this.q), distSegmentos(B.a, B.b, this.p, this.q)) < 0.42 * j.escala;
+  }
+  #segura(A) {
+    const J = this.jogo, j = J.jogador, D = CONFIG.defesa;
     if (A.escudoAtivo && A.escudoN.x * -this.dir.x + A.escudoN.z * -this.dir.z > 0.35 && distSegmentos(A.escudoPos, A.escudoPos, this.p, this.q) < 0.36 * j.escala) return D.bloqueioEscudo;
-    const L = A.a.distanceTo(A.b) || 1, cx = (A.b.x - A.a.x) / L, cz = (A.b.z - A.a.z) / L; if (this.tipo === 'direto') { const cy = (A.b.y - A.a.y) / L, lado = cx * this.dir.z - cz * this.dir.x; if (Math.hypot(lado, cy) > 0.5 && difLinha(Math.atan2(cy, lado), this.linha) < CONFIG.quebra.anguloBloqueio * GRAU && distSegmentos(A.a, A.b, this.p, this.q) < 0.32 * j.escala) { this.alinhou = true; return 1; } }
+    const L = A.a.distanceTo(A.b) || 1, cx = (A.b.x - A.a.x) / L, cz = (A.b.z - A.a.z) / L; if (this.tipo === 'direto') { const cy = (A.b.y - A.a.y) / L, lado = cx * this.dir.z - cz * this.dir.x; if (Math.hypot(lado, cy) > 0.5 && difLinha(Math.atan2(cy, lado), this.linha) < CONFIG.quebra.anguloBloqueio * GRAU && distSegmentos(A.a, A.b, this.p, this.q) < (J.cais && this.linha > 1.5 ? 0.19 : 0.32) * j.escala) { this.alinhou = true; return 1; } }
     const aoLongo = Math.abs(cx * this.dir.x + cz * this.dir.z); // arma apontada para o inimigo não bloqueia
     if (aoLongo < 0.82 && distSegmentos(A.a, A.b, this.p, this.q) < 0.24 * j.escala) return D.bloqueioArma; return 0;
   }
   #resolver(agora) {
     const J = this.jogo, b = J.jogador.body, tol = CONFIG.corpo.toleranciaMs / 1000, per = CONFIG.defesa.perfeitaMs / 1000; this.resolvido = true; let res = 'errou', perfeita = false;
-    if (this.aparouEm > 0 && this.contato - this.aparouEm <= CONFIG.defesa.apararMs / 1000 + 0.02) res = 'aparou';
+    if (this.aparouEm > 0 && this.dur - this.aparouT <= CONFIG.defesa.apararMs / 1000 + 0.04) res = 'aparou'; // no tempo do golpe: a câmera lenta não estraga a defesa
     else if (!this.dentroNoContato) { res = 'esquivou'; perfeita = this.contato - this.dentroEm <= per; if (this.tipo === 'alto' && b.agachado) res = 'agachou'; else if (this.tipo === 'baixo' && b.ultimoPulo >= this.contato - tol) res = 'pulou'; }
     else if (this.tipo === 'alto' && b.ultimoAgachado >= this.contato - tol) { res = 'agachou'; perfeita = b.inicioAgachado >= this.contato - per; }
     else if (this.tipo === 'baixo' && b.ultimoPulo >= this.contato - tol) { res = 'pulou'; perfeita = true; }
@@ -1082,17 +1130,17 @@ class Brasa {
     this.g = new THREE.Group(); this.g.add(M.mesh(jogo.mundo.mSempre, 'brasa')); this.anel = new THREE.Mesh(new THREE.RingGeometry(0.155, 0.18, 26), new THREE.MeshBasicMaterial({ color: CONFIG.avisos.cores.direto, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false })); this.g.add(this.anel); this.g.visible = false; jogo.mundo.cena.add(this.g);
   }
   lancar(dono, x, y, z, aviso) {
-    const j = this.jogo.jogador; this.dono = dono; this.ativa = true; this.volta = false; this.pos.set(x, y, z); this.ant.copy(this.pos); this.vel.set(j.pos.x - x, j.pos.y - 0.2 * j.altura - y, j.pos.z - z); this.d0 = this.vel.length(); this.vel.multiplyScalar(CONFIG.inimigos.arremessador.brasaVel / this.d0); this.avisoTotal = aviso; this.t = 0; this.passou = false; this.dir = Math.atan2(this.vel.x, this.vel.z); this.xi = j.pos.x; this.zi = j.pos.z; this.g.visible = true; this.jogo.som.brasa(this.pos); this.rasto = 0; this.ultimaPerto = -9;
+    const j = this.jogo.jogador; this.dono = dono; this.ativa = true; this.volta = false; this.pos.set(x, y, z); this.ant.copy(this.pos); this.g.position.copy(this.pos); this.vel.set(j.pos.x - x, j.pos.y - 0.2 * j.altura - y, j.pos.z - z); this.d0 = this.vel.length(); this.vel.multiplyScalar(CONFIG.inimigos.arremessador.brasaVel / this.d0); this.avisoTotal = aviso; this.t = 0; this.passou = false; this.dir = Math.atan2(this.vel.x, this.vel.z); this.xi = j.pos.x; this.zi = j.pos.z; this.g.visible = true; this.jogo.som.brasa(this.pos); this.rasto = 0; this.ultimaPerto = -9;
   }
   atualizar(dt, agora) {
-    if (!this.ativa) return; const J = this.jogo, j = J.jogador, A = J.arsenal, D = CONFIG.defesa, esc = j.escala; this.t += dt; this.ant.copy(this.pos); this.pos.addScaledVector(this.vel, dt); this.g.position.copy(this.pos); this.anel.lookAt(j.pos.x, j.pos.y, j.pos.z); this.rasto -= dt; if (this.rasto <= 0) { this.rasto = 0.06; J.mundo.soltar(this.pos.x, this.pos.y, this.pos.z, 1, 0xff9a4a, { vel: 0.25, tam: 0.018, vida: 0.5, grav: -0.4, sobe: 0.1 }); }
+    if (!this.ativa) return; const J = this.jogo, j = J.jogador, A = J.arsenal, D = CONFIG.defesa, esc = j.escala; this.t += dt; this.ant.copy(this.pos); this.pos.addScaledVector(this.vel, dt); this.g.position.copy(this.pos); this.anel.lookAt(j.pos.x, j.pos.y, j.pos.z); this.rasto -= dt; if (this.rasto <= 0) { this.rasto = 0.06; J.mundo.soltar(this.pos.x, this.pos.y, this.pos.z, 1, this.corFaisca, { vel: 0.25, tam: this.alma && this.alma.visible ? 0.012 : 0.018, vida: 0.5, grav: -0.4, sobe: 0.1 }); }
     if (this.volta) { // rebatida: volta para quem lançou
       const a = this.dono; if (a.vivo) { this.p.set(a.pos.x, 1.15 * esc, a.pos.z).sub(this.pos); const d = this.p.length(); this.vel.lerp(this.p.multiplyScalar(8 / (d || 1)), Math.min(1, dt * 10)); if (d < 0.35) { a.receber({ dano: 30, tipo: 'brasa', v: 6, arma: 'brasa', forte: true, ponto: this.pos }); this.apagar(true); return; } } if (this.t > 5 || !a.vivo) this.apagar(true); return;
     }
     // arma e escudo no caminho
     if (A.id !== 'marreta') {
-      this.p.copy(this.pos); if (varrerCapsula(A.a0, A.b0, A.a, A.b, this.ant, this.p, 0.17 * esc)) {
-        if (A.v > D.apararV) { this.volta = true; this.t = 0; this.vel.multiplyScalar(-1.5); this.vel.y = 1.2; J.som.aparar(this.pos); J.vibrar(A.iDom, 0.9, 70); J.resultadoDaBrasa(this, 'aparou'); return; }
+      for (const W of A.armas) { this.p.copy(this.pos); if (!varrerCapsula(W.a0, W.b0, W.a, W.b, this.ant, this.p, (this.alma && this.alma.visible ? 0.27 : 0.17) * esc)) continue;
+        if (W.v > D.apararV) { this.volta = true; this.t = 0; this.vel.multiplyScalar(-1.5); this.vel.y = 1.2; J.som.aparar(this.pos); J.vibrar(W.iDom, 0.9, 70); J.resultadoDaBrasa(this, 'aparou'); return; }
         J.resultadoDaBrasa(this, 'bloqueou', D.bloqueioArma); this.apagar(true); return;
       }
       if (A.escudoAtivo && A.escudoPos.distanceTo(this.pos) < 0.33 * esc) { J.resultadoDaBrasa(this, 'bloqueou', D.bloqueioEscudo); this.apagar(true); return; }
@@ -1100,9 +1148,10 @@ class Brasa {
     for (const c of J.mundo.circulos) if (this.pos.y < 0.9 && Math.hypot(this.pos.x - c[0], this.pos.z - c[1]) < c[2] - 0.05 && this.t > 0.3) { this.apagar(true); return; } // o obstáculo protege
     this.p.set(j.pos.x, j.pos.y - 0.45 * j.altura, j.pos.z); const perto = distSegmentos(this.ant, this.pos, j.pos, this.p); if (perto < 0.24 * esc) { J.resultadoDaBrasa(this, 'acertou'); this.apagar(true); return; }
     const alem = (this.pos.x - j.pos.x) * Math.sin(this.dir) + (this.pos.z - j.pos.z) * Math.cos(this.dir); if (!this.passou && alem > 0.3) { this.passou = true; if (Math.hypot(j.pos.x - this.xi, j.pos.z - this.zi) > 0.15 || j.body.agachado) J.resultadoDaBrasa(this, 'esquivou'); }
-    if (this.t > 4 || this.pos.y < 0.03 || Math.hypot(this.pos.x, this.pos.z) > 6) this.apagar(true);
+    if (this.t > 4 || this.pos.y < 0.03 || Math.hypot(this.pos.x, this.pos.z) > (J.cais ? 8 : 6)) this.apagar(true);
   }
-  apagar(efeito) { this.ativa = false; this.g.visible = false; if (efeito) this.jogo.mundo.soltar(this.pos.x, this.pos.y, this.pos.z, 10, 0xff9a4a, { vel: 1.6, tam: 0.02, vida: 0.5, grav: 3 }); }
+  get corFaisca() { return this.alma && this.alma.visible ? this.alma.material.uniforms.uCor.value.getHex() : 0xff9a4a; }
+  apagar(efeito) { this.ativa = false; this.g.visible = false; if (efeito && this.alma && this.alma.visible) { const j = this.jogo.jogador.pos, dx = this.pos.x - j.x, dy = this.pos.y - j.y, dz = this.pos.z - j.z, D = Math.hypot(dx, dy, dz) || 1, f = Math.max(1, 0.65 / D); this.pos.set(j.x + dx * f, j.y + dy * f, j.z + dz * f); this.jogo.fx.faiscar(this.pos.x, this.pos.y, this.pos.z, 24, this.corFaisca, { vel: 3.4, vida: 0.45, grav: 1.5 }); this.jogo.fx.clarao(this.pos.x, this.pos.y, this.pos.z, this.corFaisca, 0.6, 0.25); } else if (efeito) this.jogo.mundo.soltar(this.pos.x, this.pos.y, this.pos.z, 10, this.corFaisca, { vel: 1.6, tam: 0.02, vida: 0.5, grav: 3 }); }
 }
 
 /* =====================================================================
@@ -1129,11 +1178,11 @@ class Efeitos {
     this._c.set(cor); this.fa.visible = true;
     for (let k = 0; k < qtd; k++) { const i = this.i, q = i * 3; this.i = (i + 1) % this.n; const a = Math.random() * TAU, b = Math.random() * 2 - 1, r = Math.sqrt(1 - b * b), v = vel * (0.35 + Math.random() * 0.9); this.p[q] = x; this.p[q + 1] = y; this.p[q + 2] = z; this.v[q] = (dx + Math.cos(a) * r * abre) * v; this.v[q + 1] = (dy + b * abre) * v; this.v[q + 2] = (dz + Math.sin(a) * r * abre) * v; this.vida[i] = this.tot[i] = vida * (0.55 + Math.random() * 0.8); this.gr[i] = grav; this.fa.setColorAt(i, this._c); } this.fa.instanceColor.needsUpdate = true;
   }
-  clarao(x, y, z, cor, tam = 0.5, dur = 0.2, { anel = false, giro = null } = {}) { const c = this.cl[this.iC]; this.iC = (this.iC + 1) % 6; c.t = 0; c.dur = dur; c.tam = tam * limitar(Math.hypot(x - this.jogo.jogador.pos.x, z - this.jogo.jogador.pos.z) / 1.35, 0.4, 1.1); c.anel = anel; c.giro = giro === null ? Math.random() * 1.5 : giro; c.o.geometry = anel ? this.ga : this.ge; c.o.material.color.set(cor); c.o.position.set(x, y, z); c.o.visible = true; }
+  clarao(x, y, z, cor, tam = 0.5, dur = 0.2, { anel = false, giro = null, rasgo = false } = {}) { if (this.novos) { this.novos.soltar(x, y, z, cor, tam * limitar(Math.hypot(x - this.jogo.jogador.pos.x, z - this.jogo.jogador.pos.z) / 1.5, 0.35, 1.1) * (anel ? 0.9 : 0.85), dur * 1.25, rasgo || (giro !== null && !anel) ? 2 : anel ? 1 : 0, giro === null ? Math.random() * 1.5 : giro); return; } const c = this.cl[this.iC]; this.iC = (this.iC + 1) % 6; c.t = 0; c.dur = dur; c.tam = tam * limitar(Math.hypot(x - this.jogo.jogador.pos.x, z - this.jogo.jogador.pos.z) / 1.35, 0.4, 1.1); c.anel = anel; c.giro = giro === null ? Math.random() * 1.5 : giro; c.o.geometry = anel ? this.ga : this.ge; c.o.material.color.set(cor); c.o.position.set(x, y, z); c.o.visible = true; }
   tunel(x, z) { this.lt = 0.24; this.li.rotation.y = Math.atan2(-x, -z); }
   atualizar(dt) {
-    const j = this.jogo.jogador.pos; let vivos = 0;
-    if (this.fa.visible) { const o = this._o, t = this._t; for (let i = 0; i < this.n; i++) { if (this.vida[i] <= 0) continue; this.vida[i] -= dt; const q = i * 3; this.v[q + 1] -= this.gr[i] * dt; const at = Math.exp(-dt * 2.4); this.v[q] *= at; this.v[q + 1] *= at; this.v[q + 2] *= at; this.p[q] += this.v[q] * dt; this.p[q + 1] += this.v[q + 1] * dt; this.p[q + 2] += this.v[q + 2] * dt; const k = Math.max(0, this.vida[i] / this.tot[i]), vel = Math.hypot(this.v[q], this.v[q + 1], this.v[q + 2]); o.position.set(this.p[q], this.p[q + 1], this.p[q + 2]); t.set(this.p[q] + this.v[q], this.p[q + 1] + this.v[q + 1], this.p[q + 2] + this.v[q + 2]); o.lookAt(t); const w = this.vida[i] > 0 ? 0.0085 * k : 0.0001; o.scale.set(w, w, 0.03 + vel * 0.035 * k); o.updateMatrix(); this.fa.setMatrixAt(i, o.matrix); vivos++; } this.fa.instanceMatrix.needsUpdate = true; this.fa.visible = vivos > 0; }
+    const j = this.jogo.jogador.pos; let vivos = 0; if (this.novos) this.novos.atualizar(dt, j);
+    if (this.fa.visible) { const o = this._o, t = this._t; for (let i = 0; i < this.n; i++) { if (this.vida[i] <= 0) continue; this.vida[i] -= dt; const q = i * 3; this.v[q + 1] -= this.gr[i] * dt; const at = Math.exp(-dt * 2.4); this.v[q] *= at; this.v[q + 1] *= at; this.v[q + 2] *= at; this.p[q] += this.v[q] * dt; this.p[q + 1] += this.v[q + 1] * dt; this.p[q + 2] += this.v[q + 2] * dt; const k = Math.max(0, this.vida[i] / this.tot[i]), vel = Math.hypot(this.v[q], this.v[q + 1], this.v[q + 2]); o.position.set(this.p[q], this.p[q + 1], this.p[q + 2]); t.set(this.p[q] + this.v[q], this.p[q + 1] + this.v[q + 1], this.p[q + 2] + this.v[q + 2]); o.lookAt(t); const pt = this.jogo.cais ? limitar(Math.hypot(this.p[q] - j.x, this.p[q + 1] - j.y, this.p[q + 2] - j.z) / 1.3 - 0.12, 0.08, 1) : 1, w = this.vida[i] > 0 ? 0.0085 * k * pt : 0.0001; o.scale.set(w, w, (0.03 + vel * 0.035 * k) * pt); o.updateMatrix(); this.fa.setMatrixAt(i, o.matrix); vivos++; } this.fa.instanceMatrix.needsUpdate = true; this.fa.visible = vivos > 0; }
     for (const c of this.cl) { if (!c.o.visible) continue; c.t += dt; const k = c.t / c.dur; if (k >= 1) { c.o.visible = false; continue; } const e = 1 - (1 - k) * (1 - k) * (1 - k); c.o.lookAt(j.x, j.y, j.z); c.o.rotateZ(c.giro); c.o.scale.setScalar(c.tam * (c.anel ? 0.25 + 0.75 * e : 0.45 + 0.55 * e)); c.o.material.opacity = c.anel ? 0.8 * (1 - k) : 0.8 * Math.pow(1 - k, 1.5); }
     if (this.lt > 0) { this.lt -= dt; const k = Math.max(0, this.lt / 0.24); this.li.visible = k > 0; this.li.position.set(j.x, j.y - 0.12, j.z); this.li.material.opacity = 0.5 * Math.sin(Math.PI * Math.min(1, k * 1.15)); this.li.scale.z = 1.2 + (1 - k) * 1.8; }
   }
@@ -1145,15 +1194,25 @@ class Cortes {
     this.jogo = jogo; const g = (m, l, a) => { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(Aviso.lamina(m, l, a), 3)); return b; }, nuc = g(0.66, 0.02, 0.1), halo = g(0.74, 0.075, 0);
     this.l = Array.from({ length: 4 }, () => { const o = new THREE.Group(), a = new THREE.Mesh(nuc, somaLuz(0xffffff, { depthTest: false })), b = new THREE.Mesh(halo, somaLuz(0x39ffe6, { depthTest: false })); a.renderOrder = 9; b.renderOrder = 8; o.add(b, a); o.visible = false; jogo.mundo.cena.add(o); return { o, a, b, dono: null, i: 0, n: 0, t: 0, ang: 0, sai: 0 }; }); this.v = new V3();
   }
-  iniciar(dono, n) { this.parar(dono); if (!n) return; const c = this.l.find((x) => !x.dono); if (!c) return; c.dono = dono; c.i = 0; c.n = n; this.#proximo(c, null); }
-  #proximo(c, antes) { let a; do a = LINHAS[Math.floor(Math.random() * LINHAS.length)]; while (a === antes); c.ang = a; c.t = 0; c.o.visible = true; }
-  parar(dono) { for (const c of this.l) if (c.dono === dono) { c.dono = null; c.o.visible = false; } }
-  limpar() { for (const c of this.l) { c.dono = null; c.o.visible = false; } }
+  iniciar(dono, n) {
+    this.parar(dono); if (!n) return; const duas = dono.cfg.duasLaminas && this.jogo.arsenal.par.maoAtiva, c = this.l.find((x, i) => !x.dono && !(duas && i === 3)); if (!c) return; c.dono = dono; c.i = 0; c.n = n; c.seq = null;
+    if (duas) { // no duelo os riscos alternam as mãos e o último é um X, um risco para cada lâmina
+      c.seq = []; let a = null, m = Math.random() < 0.5 ? 0 : 1; for (let k = 0; k < n - 1; k++) { let g; do g = LINHAS[Math.floor(Math.random() * LINHAS.length)]; while (g === a); a = g; c.seq.push({ ang: g, mao: m }); m = 1 - m; } c.seq.push({ ang: Math.PI / 4, mao: 0, duplo: true }); this.#mostrar(c);
+    } else this.#proximo(c, null);
+  }
+  #proximo(c, antes) { let a; do a = LINHAS[Math.floor(Math.random() * LINHAS.length)]; while (a === antes); c.ang = a; c.mao = -1; c.duplo = false; c.t = 0; c.o.visible = true; if (c.a.cor) { c.a.cor(Cais.DUELO.cor.corte); c.a.brilho = 1; } }
+  #mostrar(c) { const q = c.seq[c.i], r = this.l[3], v = c.seq[c.i + 1], C = Cais.DUELO.cor, K = [C.jogador, C.jogador2]; c.ang = q.ang; c.mao = q.mao; c.duplo = !!q.duplo; c.feito = [false, false]; c.t = 0; c.o.visible = true; c.a.cor(K[q.mao]); c.a.brilho = 1; r.ang = c.duplo ? -Math.PI / 4 : v ? v.ang : 0; r.o.visible = c.duplo || !!v; r.a.cor(K[c.duplo ? 1 : v ? v.mao : 0]); r.a.brilho = c.duplo ? 1 : 0.2; }
+  parar(dono) { for (const c of this.l) if (c.dono === dono) { c.dono = null; c.o.visible = false; if (c.seq) { c.seq = null; this.l[3].o.visible = false; } } }
+  limpar() { for (const c of this.l) { c.dono = null; c.seq = null; c.o.visible = false; } }
   de(dono) { return this.l.find((c) => c.dono === dono) || null; }
-  // o golpe (lado, cima), visto pelo jogador, segue o risco? devolve { n, ultimo } ou null
-  tentar(dono, lado, cima) { const c = this.de(dono); if (!c || c.t < 0.06) return null; if (difLinha(Math.atan2(cima, lado), c.ang) > CONFIG.quebra.tolerancia * GRAU) return null; const r = { n: c.i, ultimo: c.i === c.n - 1, ang: c.ang }; c.i++; if (r.ultimo) { c.dono = null; c.o.visible = false; } else this.#proximo(c, c.ang); return r; }
+  // o golpe (lado, cima), visto pelo jogador, segue o risco? devolve { n, ultimo, meio, certa } ou null. mao: 0 a da espada, 1 a outra
+  tentar(dono, lado, cima, mao = 0) {
+    const c = this.de(dono); if (!c || c.t < 0.06) return null; const g = Math.atan2(cima, lado), tol = CONFIG.quebra.tolerancia * GRAU;
+    if (c.duplo) { let k = -1, m = tol; for (const q of mao ? [1, 0] : [0, 1]) { const d = difLinha(g, q ? -Math.PI / 4 : Math.PI / 4); if (!c.feito[q] && d < m) { k = q; m = d - 0.2; } } if (k < 0) return null; c.feito[k] = true; const fim = c.feito[0] && c.feito[1], r = { n: c.i, ultimo: fim, meio: !fim, certa: k === mao, ang: k ? -Math.PI / 4 : Math.PI / 4 }; (k ? this.l[3] : c).o.visible = false; if (fim) this.parar(dono); return r; }
+    if (difLinha(g, c.ang) > tol) return null; const r = { n: c.i, ultimo: c.i === c.n - 1, ang: c.ang, certa: c.mao < 0 || c.mao === mao }; c.i++; if (r.ultimo) this.parar(dono); else if (c.seq) this.#mostrar(c); else this.#proximo(c, c.ang); return r;
+  }
   atualizar(dt) {
-    const j = this.jogo.jogador.pos; for (const c of this.l) { if (!c.dono) continue; if (!c.dono.vivo) { c.dono = null; c.o.visible = false; continue; } c.t += dt; c.dono.pontoDoCorte(this.v); const dx = j.x - this.v.x, dy = j.y - this.v.y, dz = j.z - this.v.z, d = Math.hypot(dx, dy, dz) || 1; c.o.position.set(this.v.x + (dx / d) * 0.3, this.v.y + (dy / d) * 0.2, this.v.z + (dz / d) * 0.3); c.o.lookAt(j.x, j.y, j.z); c.o.rotateZ(c.ang); const k = suave(0, 0.13, c.t), p = 0.5 + 0.5 * Math.sin(c.t * 9), e = this.jogo.jogador.escala; c.o.scale.set((1.5 - 0.5 * k) * e, (0.3 + 0.7 * k) * e, 1); c.a.material.opacity = k; c.b.material.opacity = k * (0.35 + 0.3 * p); }
+    const j = this.jogo.jogador.pos; for (const c of this.l) { if (!c.dono) continue; if (!c.dono.vivo) { c.dono = null; c.o.visible = false; continue; } c.t += dt; c.dono.pontoDoCorte(this.v); const dx = j.x - this.v.x, dy = j.y - this.v.y, dz = j.z - this.v.z, d = Math.hypot(dx, dy, dz) || 1; c.o.position.set(this.v.x + (dx / d) * 0.3, this.v.y + (dy / d) * 0.2, this.v.z + (dz / d) * 0.3); c.o.lookAt(j.x, j.y, j.z); c.o.rotateZ(c.ang); const k = suave(0, 0.13, c.t), p = 0.5 + 0.5 * Math.sin(c.t * 9), e = this.jogo.jogador.escala; c.o.scale.set((1.5 - 0.5 * k) * e, (0.3 + 0.7 * k) * e, 1); c.a.material.opacity = k; c.b.material.opacity = k * (0.35 + 0.3 * p); if (c.seq) { const r = this.l[3], z = c.duplo ? 1 : 0.86; r.o.position.copy(c.o.position); r.o.lookAt(j.x, j.y, j.z); r.o.rotateZ(r.ang); r.o.scale.set((1.5 - 0.5 * k) * e * z, (0.3 + 0.7 * k) * e * z, 1); r.a.material.opacity = k; } }
   }
 }
 
@@ -1211,9 +1270,9 @@ class Inimigo {
   // personagem realista: o corpo todo reage, com os pés no chão; o grupo só inclina um pouco
   #vestirReal(dt) {
     this.#mola(Math.min(dt, 0.03)); this.qk = aproximar(this.qk, this.quebrado > 0 ? 1 : 0, dt * 6); const G = this.grupo, m = this.modelo, J = this.jogo, j = J.jogador; G.rotation.x = limitar(this.mx, -0.5, 0.5) * 0.2; G.rotation.z = limitar(this.mz, -0.6, 0.6) * 0.2; const e = -this.my * 0.12; G.scale.set(this.esc * (1 - e * 0.5), this.esc * (1 + e), this.esc * (1 - e * 0.5));
-    m.linha = this.linhaAtq; m.olharY = j.altura; m.olharD = this.distancia(); this.#montar(dt); this.mat.userData.uTonto.value = this.qk; this.mat.userData.uFuria.value = this.atacando ? 1.6 * suave(0.2, 0.9, this.atq ? this.atq.k : this.g * 2) : 0;
-    if (m.golpeando && m.corpo.w0 && !this.rastro) { this.rastro = J.rastros.find((x) => x.livre) || null; if (this.rastro) this.rastro.comecar(this.cfg.luz); } if (this.rastro) { G.updateMatrix(); this.pa.copy(m.base).applyMatrix4(G.matrix); this.pb.copy(m.ponta).applyMatrix4(G.matrix); if (m.golpeando) this.rastro.por(this.pa, this.pb); else { this.rastro.soltar(); this.rastro = null; } }
-    if (m.pisou) { m.pisou = null; if (this.cfg.pesado && this.pos.y > -0.1) { J.som.pisada(this.pos, this.cfg.pesado); if (this.cfg.pesado > 0.8) J.mundo.soltar(this.pos.x + sortear(-0.2, 0.2), 0.04, this.pos.z + sortear(-0.2, 0.2), 3, 0x8a8272, { vel: 0.6, tam: 0.02, vida: 0.5, sobe: 0.6 }); } }
+    m.linha = this.linhaAtq; m.olharY = j.altura; m.olharD = this.distancia(); this.#montar(dt); this.mat.userData.uTonto.value = this.qk; this.mat.userData.uFuria.value = this.atacando ? (this.corLuz === undefined ? 1.6 : 0.55) * suave(0.2, 0.9, this.atq ? this.atq.k : this.g * 2) : 0;
+    if (m.golpeando && m.corpo.w0 && !this.rastro) { this.rastro = J.rastros.find((x) => x.livre) || null; if (this.rastro) this.rastro.comecar(this.corLuz === undefined ? this.cfg.luz : this.corLuz, this.corLuz === undefined ? 1 : 1.7); } if (this.rastro) { G.updateMatrix(); this.pa.copy(m.base).applyMatrix4(G.matrix); this.pb.copy(m.ponta).applyMatrix4(G.matrix); if (this.corLuz !== undefined && m.desvio) { const e = this.esc, c = Math.cos(G.rotation.y), q = Math.sin(G.rotation.y), v = m.desvio, dx = (v.x * c + v.z * q) * e, dy = v.y * e, dz = (-v.x * q + v.z * c) * e; this.pa.x -= dx; this.pa.y -= dy; this.pa.z -= dz; this.pb.x -= dx; this.pb.y -= dy; this.pb.z -= dz; } if (m.golpeando && this.corLuz !== undefined) this.rastro.arco(this.pa, this.pb, this.pos.x, this.pos.z, Math.max(0.75, this.distancia() - 0.62)); else if (m.golpeando) this.rastro.por(this.pa, this.pb); else { this.rastro.soltar(); this.rastro = null; } }
+    if (m.pisou) { const pn = m.pisou; m.pisou = null; if (this.aoPisar) this.aoPisar(pn); else if (this.cfg.pesado && this.pos.y > -0.1) { J.som.pisada(this.pos, this.cfg.pesado); if (this.cfg.pesado > 0.8) J.mundo.soltar(this.pos.x + sortear(-0.2, 0.2), 0.04, this.pos.z + sortear(-0.2, 0.2), 3, 0x8a8272, { vel: 0.6, tam: 0.02, vida: 0.5, sobe: 0.6 }); } }
     const b = this.barra; b.atualizar(dt, limitar(this.vida / this.vidaMax), this.posturaMax ? limitar(this.postura / this.posturaMax) : 0, this.posturaMax > 0, this.quebrado > 0); b.o.rotation.set(-G.rotation.x, this.angulo() + Math.PI - G.rotation.y, 0);
   }
   #montar(dt) { const G = this.grupo; this.modelo.montar({ dt, x: this.pos.x, y: this.pos.y, z: this.pos.z, giro: G.rotation.y, esc: this.esc, mx: limitar(this.mx, -0.8, 0.8), mz: limitar(this.mz, -0.8, 0.8), my: this.my, q: this.qk }); }
@@ -1433,7 +1492,7 @@ function olharPlaca(p, jog, dt) { const d = Math.abs(angDif(Math.atan2(p.c.x - j
 
 class Placa {
   constructor(mundo, w, h, semente) {
-    this.w = w; this.h = h; this.g = new THREE.Group(); this.mat = P.criarMaterial({ cor: mundo.uCor, forca: 0.35 }); this.pedra = P.criarLapide(this.mat, w, h, semente); this.texto = new Texto(w * 0.92, h * 0.9, { px: Math.min(1100, 620 / w) }); this.texto.malha.position.set(0, h * 0.5, 0.056); this.g.add(this.pedra, this.texto.malha); this.g.visible = false; mundo.cena.add(this.g);
+    this.w = w; this.h = h; this.g = new THREE.Group(); this.mat = P.criarMaterial({ cor: mundo.uCor, forca: 0.35 }); this.pedra = Cais.criarPlaca(w, h); this.texto = new Texto(w * 0.92, h * 0.9, { px: Math.min(1100, 620 / w) }); this.texto.malha.position.set(0, h * 0.5, 0.056); this.g.add(this.pedra, this.texto.malha); this.g.visible = false; mundo.cena.add(this.g);
     this.mundo = mundo; this.meio = new V3(w / 2 + 0.03, h / 2 + 0.03, 0.12); this.c = new V3(); this.estado = 'fora'; this.k = 0; this.aoBater = null; this.vMin = 0.7; this.trava = 0; this.brilho = 0; this.y = 0; this.precisaArma = false;
   }
   // coloca a placa no mundo, com o centro em (x, y, z) e a face voltada para o ângulo ang
@@ -1445,7 +1504,7 @@ class Placa {
   atualizar(dt) {
     if (this.estado === 'fora') return; this.trava = Math.max(0, this.trava - dt); this.brilho = Math.max(0, this.brilho - dt * 3);
     if (this.estado === 'subindo') { this.k = Math.min(1, this.k + dt * 1.7); this.#mover(); if (this.k >= 1) this.estado = 'pronta'; } else if (this.estado === 'descendo') { this.k -= dt * 2.2; this.#mover(); if (this.k <= 0) this.sumir(); }
-    this.g.scale.setScalar(1 + this.brilho * 0.05);
+    this.g.scale.setScalar(1 + this.brilho * 0.05); const u = this.pedra.material.uniforms; u.uB.value = this.brilho; u.uV.value += ((this.visto > VISTO && this.aoBater ? 1 : 0) - u.uV.value) * Math.min(1, dt * 8);
   }
   // devolve true se foi batida agora; lado = posição horizontal da batida, de -1 a 1
   testar(A, jogo) {
@@ -1479,16 +1538,16 @@ class Interface {
     const A = this.jogo.arsenal, j = this.jogo.jogador, pausa = this.jogo.pausado;
     for (let i = 0; i < this.todas.length; i++) { const p = this.todas[i]; if (pausa && !p.pausa) { p.g.visible = false; continue; } if (p.estado !== 'fora') { p.g.visible = p.k > 0; olharPlaca(p, j, dt); } p.atualizar(dt); } // na pausa, só as placas dela existem
     for (let i = 0; i < 3; i++) { const p = this.portas[i]; if (pausa) { p.g.visible = false; continue; } if (p.estado !== 'fora') { p.g.visible = p.k > 0; olharPlaca(p, j, dt); } p.atualizar(dt); }
-    if (A.maoAtiva) { let bateu = false; for (let i = 0; i < this.todas.length && !bateu; i++) if (!pausa || this.todas[i].pausa) bateu = this.todas[i].testar(A, this.jogo); for (let i = 0; i < 3 && !bateu && !pausa; i++) bateu = this.portas[i].testar(A, this.jogo); }
+    let bateu = false; for (const W of A.armas) { if (!W.maoAtiva || bateu) continue; for (let i = 0; i < this.todas.length && !bateu; i++) if (!pausa || this.todas[i].pausa) bateu = this.todas[i].testar(W, this.jogo); for (let i = 0; i < 3 && !bateu && !pausa; i++) bateu = this.portas[i].testar(W, this.jogo); }
     if (pausa) { this.faixa.malha.visible = false; this.fala.malha.visible = false; return; } this.faixa.malha.visible = this.faixaT > 0; this.fala.malha.visible = this.falaT > 0;
     if (this.faixaT > 0) { this.faixaT -= dt; this.faixa.malha.material.opacity = Math.min(1, this.faixaT * 2); if (this.faixaT <= 0) this.faixa.malha.visible = false; }
-    if (this.falaT > 0) { this.falaT -= dt; const m = this.fala.malha; m.material.opacity = Math.min(1, this.falaT * 2.5, (this.falaDur - this.falaT) * 4); m.position.copy(this.falaPos); m.scale.setScalar(limitar(Math.hypot(j.pos.x - m.position.x, j.pos.z - m.position.z) / 2, 0.85, 1.9)); m.rotation.set(0, Math.atan2(j.pos.x - m.position.x, j.pos.z - m.position.z), 0); if (this.falaT <= 0) { m.visible = false; if (this.filaFalas.length) this.#mostrarFala(this.filaFalas.shift()); } }
+    if (this.falaT > 0) { this.falaT -= dt; const m = this.fala.malha; m.material.opacity = Math.min(1, this.falaT * 2.5, (this.falaDur - this.falaT) * 4); m.position.copy(this.falaPos); m.scale.setScalar(limitar(Math.hypot(j.pos.x - m.position.x, j.pos.z - m.position.z) / 2, 0.85, 1.9) * (this.falaEsc || 1)); m.rotation.set(0, Math.atan2(j.pos.x - m.position.x, j.pos.z - m.position.z), 0); if (this.falaT <= 0) { m.visible = false; if (this.filaFalas.length) this.#mostrarFala(this.filaFalas.shift()); } }
   }
   // aviso grande na frente de quem joga, preso ao mundo (não acompanha a cabeça)
   anunciar(titulo, sub = '', dur = 2.6, cor = COR.osso, dist = 2.4, altura = 1.12) { const j = this.jogo.jogador, m = this.faixa.malha; this.faixa.escrever([{ t: titulo, m: 0.17, cor, peso: 700, folga: 0.02 }, ...(sub ? [{ t: sub, m: 0.085, cor: COR.cinza }] : [])]); m.position.set(j.pos.x + j.frente.x * dist, j.altura * altura + 0.25, j.pos.z + j.frente.z * dist); m.rotation.set(0, j.ang + Math.PI, 0); m.visible = true; m.material.opacity = 1; this.faixaT = dur; }
   // fala em texto, perto de quem fala. pos: função ou vetor com o lugar do texto
   dizer(quem, texto, pos, { cor = COR.osso, dur = null, tom = 1, fila = false } = {}) { const f = { quem, texto, pos, cor, dur: dur || 2.2 + texto.length * 0.062, tom }; if (fila && (this.falaT > 0 || this.filaFalas.length)) this.filaFalas.push(f); else { this.filaFalas.length = 0; this.#mostrarFala(f); } return f.dur; }
-  #mostrarFala(f) { this.fala.escrever([{ t: f.quem, m: 0.07, cor: COR.cinza, folga: 0.012 }, { t: f.texto, m: 0.105, cor: f.cor }], { fundo: 'rgba(8,13,15,.72)' }); this.falaPos.copy(f.pos); this.fala.malha.visible = true; this.falaT = this.falaDur = f.dur; this.jogo.som.fala(this.falaPos, f.tom); }
+  #mostrarFala(f) { this.fala.escrever([{ t: f.quem, m: 0.07, cor: COR.cinza, folga: 0.012 }, { t: f.texto, m: 0.105, cor: f.cor }], { fundo: 'rgba(20,10,30,.55)' }); this.falaPos.copy(f.pos); this.fala.malha.visible = true; this.falaT = this.falaDur = f.dur; this.jogo.som.fala(this.falaPos, f.tom); }
   calar() { this.falaT = 0.01; this.filaFalas.length = 0; }
 
   // posição em volta do jogador: graus à direita da frente, distância, a partir do centro do espaço real
@@ -1695,6 +1754,31 @@ class Prologo {
 
 const FRENTE = { x: 0, z: 0, ang: Math.PI }; // centro da arena, olhando para a colunata
 
+const PALCO_CAIS = new Set(['menu', 'duelo', 'caiu', 'treino']); // modos que acontecem no cais
+
+/* ---------- menu do cais: escolher o chefe com a própria espada ---------- */
+class MenuDoCais {
+  constructor(jogo) { this.jogo = jogo; this.titulo = new Texto(3.0, 0.8, { px: 420 }); this.titulo.malha.visible = false; this.titulo.malha.position.set(0, 3.72, -5.4); this.titulo.malha.scale.setScalar(1.5); jogo.mundo.cena.add(this.titulo.malha); }
+  entrar() { const J = this.jogo; J.jogador.recentrar(J.ent); J.arsenal.modo = 'arma'; J.arsenal.ativa = 'celeste'; J.arsenal.novo = true; J.jogador.raioMax = CONFIG.movimento.raioArena; J.musica = 0; J.arena.mudarFase(0); J.duelo.vitrine.mostrar(true); this.titulo.escrever([{ t: CONFIG.nomes.jogo, m: 0.40, peso: 700, cor: '#fff0dc' }, { t: 'Toque uma placa com uma das lâminas', m: 0.12, cor: '#f3cdd2' }]); this.titulo.malha.visible = true; this.medindo = false; if (!J.save.altura) this.#medir(() => this.#principal()); else this.#principal(); }
+  sair() { this.jogo.duelo.vitrine.mostrar(false); this.titulo.malha.visible = false; this.jogo.ui.limpar(true); this.jogo.ui.faixaT = 0.01; this.jogo.arsenal.novo = true; }
+  #medir(depois) { const J = this.jogo; J.ui.limpar(); this.medindo = true; this.passo = -1; this.depois = depois; J.body.medir(); }
+  #fila(lista, altura = 0.70, dist = 0.98, angs = null) { const J = this.jogo; J.ui.limpar(true); const n = lista.length; lista.forEach(([t, s, f, cor], i) => J.ui.placa(J.ui.medias, angs ? angs[i] : (i - (n - 1) / 2) * 27, dist, altura, FRENTE, [{ t, m: 0.052, peso: 700, folga: 0.008, cor: cor || COR.osso }, ...(s ? [{ t: s, m: 0.033, cor: COR.cinza }] : [])], { aoBater: (p) => { J.som.toque(p.c); f(p); }, atraso: i * 0.07 })); }
+  #principal() {
+    const J = this.jogo, p = J.save.perm, l = [], tempo = (k) => { const t = (p.melhoresDuelos || {})[k]; return t ? `Seu melhor: ${Math.floor(t / 60)} min ${String(Math.floor(t % 60)).padStart(2, '0')} s` : 'Ainda não vencido'; }; for (const k in Cais.DUELO.chefes) l.push([Cais.DUELO.chefes[k].nome, tempo(k), () => this.#intensidade(k), COR.ouro]);
+    l.push(['Sala de treino', 'Sem vida, sem pressa', () => J.irPara('treino')], ['Ajustes', 'Conforto, força, volume', () => this.#ajustes()], ['Mais', 'Altura e campanha antiga', () => this.#mais()]); this.#fila(l, 0.70, 0.98, l.length === 5 ? [-14.5, 14.5, 44, 71, -44] : null);
+  }
+  #mais() { const J = this.jogo; this.#fila([['Medir altura', J.save.altura ? `Agora: ${virgula(J.save.altura, 2)} m até os olhos` : '', () => this.#medir(() => this.#principal())], ['Campanha', 'Versão 3: prólogo e ato 1', () => J.irPara('campanha')], ['Voltar', '', () => this.#principal()]]); }
+  #ajustes() { const J = this.jogo; J.ui.limpar(true); J.ui.abrirAjustes(FRENTE); J.ui.placa(J.ui.medias, 78, 0.92, 0.72, FRENTE, [{ t: 'Pronto', m: 0.06, peso: 700 }], { aoBater: () => { J.som.toque(null); this.#principal(); } }); }
+  #intensidade(k) {
+    const J = this.jogo, aj = J.save.ajustes, tx = ['Avisos longos', 'O equilíbrio do jogo', 'Avisos curtos']; this.#fila(CONFIG.intensidade.map((n, i) => [n.nome, tx[i], () => { aj.intensidade = i; J.cofre.salvar(); J.irPara('duelo', { chefe: k }); }])); J.ui.anunciar(Cais.DUELO.chefes[k].nome, 'Escolha a intensidade', 30, COR.osso, 2.6, 1.12);
+    const linhas = () => [{ t: 'Modo sem pulo', m: 0.045, peso: 700 }, { t: aj.semPulo ? 'Ligado: passo para trás' : 'Desligado: pular', m: 0.034, cor: COR.cinza }]; J.ui.placa(J.ui.medias, 62, 0.95, 0.70, FRENTE, linhas(), { aoBater: (p) => { aj.semPulo = !aj.semPulo; J.cofre.salvar(); J.som.toque(p.c); p.texto.escrever(linhas()); } }); J.ui.placa(J.ui.medias, -62, 0.95, 0.70, FRENTE, [{ t: 'Voltar', m: 0.05, peso: 700 }], { aoBater: () => { J.ui.faixaT = 0.01; J.som.toque(null); this.#principal(); } });
+  }
+  atualizar(dt, dtI) {
+    this.jogo.duelo.vitrine.atualizar(dtI); if (!this.medindo) return; const J = this.jogo, k = Math.floor(J.body.progresso * 5); if (k !== this.passo) { this.passo = k; J.ui.anunciar('Fique em pé, parado', `Medindo a sua altura ${'●'.repeat(k)}${'○'.repeat(5 - k)}`, 60, COR.osso, 2.2, 0.95); }
+    if (!J.body.medindo) { this.medindo = false; J.ui.faixaT = 0.01; J.save.altura = J.body.alturaMedida; J.cofre.salvar(); J.som.brilho(); this.depois(); }
+  }
+}
+
 class Menu {
   constructor(jogo) { this.jogo = jogo; this.titulo = new Texto(2.6, 0.75, { px: 420 }); this.titulo.malha.visible = false; this.titulo.malha.position.set(0, 2.35, -3.1); jogo.mundo.cena.add(this.titulo.malha); }
   entrar(op = {}) {
@@ -1734,7 +1818,7 @@ class Treino {
     this.quadro = new Texto(0.95, 0.5, { px: 620 }); this.quadro.malha.position.set(0, 2.12, -1.6); this.g.add(this.quadro.malha); this.pa = new V3(0, 0.75, -1.25); this.pb = new V3(0, 1.6, -1.25); this.ultimo = -9; this.ultimoFraco = -9; this.material = 'madeira'; this.vivo = true; this.pos = this.boneco.grupo.position;
   }
   entrar() {
-    const J = this.jogo; J.jogador.recentrar(J.ent); J.mundo.mudarClima('padrao', true); J.mundo.afunda = J.mundo.afundaAlvo = 0; J.jogador.raioMax = CONFIG.movimento.raioArena; J.semDano = true; J.tudoLiberado = true; this.g.visible = true; this.balanca = 0; this.gx = 0; this.gz = 0; this.ligado = false; this.espera = 3; this.vez = 0; this.dados = null; J.body.agachamentos = J.body.pulos = 0; this.ag = -1; this.boneco.grupo.scale.setScalar(limitar(J.jogador.escala, 0.72, 1.12)); J.musica = 0; this.ultimaDefesa = '';
+    const J = this.jogo; J.jogador.recentrar(J.ent); if (!J.cais) J.mundo.mudarClima('padrao', true); else { J.arena.mudarFase(0); J.arsenal.modo = 'arma'; J.arsenal.ativa = 'celeste'; J.arsenal.novo = true; } J.mundo.afunda = J.mundo.afundaAlvo = 0; J.jogador.raioMax = CONFIG.movimento.raioArena; J.semDano = true; J.tudoLiberado = true; this.g.visible = true; this.balanca = 0; this.gx = 0; this.gz = 0; this.ligado = false; this.espera = 3; this.vez = 0; this.dados = null; J.body.agachamentos = J.body.pulos = 0; this.ag = -1; this.boneco.grupo.scale.setScalar(limitar(J.jogador.escala, 0.72, 1.12)); J.musica = 0; this.ultimaDefesa = '';
     const D = J.diretor; this.galeria = [['soldado', D.sombras[0]], ['escudeiro', D.escudeiros[0]], ['arremessador', D.arremessadores[0]], ['minotauro', D.minotauros[0]], ['osso', D.guardioes[0]], ['estela', D.guardioes[1]], ['caronte', J.caronte]]; this.iGal = (this.iGal || 0) % this.galeria.length; this.#expor(); const nome = () => { const [k, e] = this.galeria[this.iGal], c = R.CREDITOS.find((x) => x[0] === k); return [{ t: e.cfg.nome, m: 0.055, peso: 700 }, { t: c ? `modelo de ${c[3]}, no Sketchfab` : 'modelo feito no Tripo', m: 0.03, cor: COR.cinza }, { t: 'Bata para ver o próximo', m: 0.034, cor: COR.turquesa }]; }; J.ui.placa(J.ui.medias, 66, 1.0, 0.7, FRENTE, nome(), { aoBater: (p) => { this.iGal = (this.iGal + 1) % this.galeria.length; this.#expor(); J.som.toque(p.c); p.texto.escrever(nome()); } });
     const linha = () => [{ t: 'Postes', m: 0.055, peso: 700 }, { t: this.ligado ? 'Ligados: alto e baixo' : 'Desligados. Bata para ligar', m: 0.034, cor: COR.cinza }];
     J.ui.placa(J.ui.medias, 115, 1.0, 0.7, FRENTE, linha(), { aoBater: (p) => { this.ligado = !this.ligado; this.espera = 1.5; J.som.toque(p.c); p.texto.escrever(linha()); } }); J.ui.placa(J.ui.medias, -115, 1.0, 0.7, FRENTE, [{ t: 'Voltar', m: 0.06, peso: 700 }, { t: 'ao menu', m: 0.034, cor: COR.cinza }], { aoBater: () => J.irPara('menu') }); this.#escrever();
@@ -1860,13 +1944,14 @@ class Vitoria {
    ===================================================================== */
 
 class Jogo {
-  constructor() {
+  constructor(dadosArena) {
     this.q = new URLSearchParams(location.search); this.debug = this.q.get('debug') === '1'; this.cofre = new Cofre(); this.save = this.cofre.carregar(); this.som = new Som();
-    const r = this.render = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), D = CONFIG.desempenho; r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = D.exposicao; r.info.autoReset = false; r.xr.enabled = true; r.xr.setReferenceSpaceType('local-floor'); r.xr.setFoveation(D.foveacao); r.xr.setFramebufferScaleFactor(D.escalaDaImagem); document.getElementById('palco').append(r.domElement);
-    this.camera = new THREE.PerspectiveCamera(72, 1, 0.05, 70); this.mundo = new Mundo(r); this.jogador = new Jogador(this); this.jogador.rig.add(this.camera); this.mundo.cena.add(this.jogador.rig);
+    const r = this.render = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }), D = CONFIG.desempenho; r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = D.exposicao; r.info.autoReset = false; r.xr.enabled = true; r.xr.setReferenceSpaceType('local-floor'); r.xr.setFoveation(D.foveacao); r.xr.setFramebufferScaleFactor(D.escalaDaImagem); document.getElementById('palco').append(r.domElement);
+    this.camera = new THREE.PerspectiveCamera(72, 1, 0.05, 130); this.mundo = new Mundo(r); this.arena = new Cais.Arena(r, dadosArena, P.relogio); this.mundo.cena.add(this.arena.grupo); this.jogador = new Jogador(this); this.jogador.rig.add(this.camera); this.mundo.cena.add(this.jogador.rig);
     this.entradaPC = new EntradaPC(r.domElement); this.entradaXR = new EntradaXR(r, this.jogador.rig); this.ent = this.entradaPC;
-    this.arsenal = new Arsenal(this); this.ataques = Array.from({ length: 6 }, () => new Ataque(this)); this.brasas = Array.from({ length: 4 }, () => new Brasa(this)); this.fx = new Efeitos(this); this.rastros = [0, 1, 2].map(() => new RastroInimigo(this.mundo.cena)); if (R.pronto) for (const a of R.aquecedores()) this.mundo.cena.add(a); this.cortes = new Cortes(this); this.seta = new SetaDaVisao(this.jogador.cab); this.ui = new Interface(this); this.dica = criarDica(this.mundo); this.diretor = new Diretor(this); this.caronte = new Caronte(this);
+    this.arsenal = new Arsenal(this); this.ataques = Array.from({ length: 6 }, () => new Ataque(this)); this.brasas = Array.from({ length: 4 }, () => new Brasa(this)); this.fx = new Efeitos(this); this.rastros = [0, 1, 2].map(() => new RastroInimigo(this.mundo.cena)); if (R.pronto) for (const a of R.aquecedores()) this.mundo.cena.add(a); this.cortes = new Cortes(this); Cais.vestirCortes(this.cortes); this.fx.novos = new Cais.Claroes(this.mundo.cena); this.seta = new SetaDaVisao(this.jogador.cab); this.ui = new Interface(this); this.dica = criarDica(this.mundo); this.diretor = new Diretor(this); this.caronte = new Caronte(this);
     this.torcida = new Torcida(); this.especial = new Especial(); this.mods = calcularMods(); this.modos = { menu: new Menu(this), prologo: new Prologo(this), treino: new Treino(this), portao: new PortaoDoAto(this), horda: new Horda(this), pausa: new Pausa(this), chefe: new Chefe(this), vitoria: new Vitoria(this) };
+    this.arsenal.malhas.celeste = Cais.criarEspada(this.arena); this.arsenal.malhas.celeste.visible = false; this.jogador.rig.add(this.arsenal.malhas.celeste); this.duelo = Cais.criarDuelo({ jogo: this, CONFIG, Inimigo, Texto, R, P, COR, FRENTE, som: this.som, arena: this.arena }); this.arsenal.fita = new Cais.Fita(this.mundo.cena, { dura: 0.2 }); const lp = this.arsenal.par; lp.malha = Cais.criarEspada(this.arena, Cais.DUELO.cor.jogador2, [1.12, 0.94, 0.70]); lp.malha.visible = false; this.jogador.rig.add(lp.malha); lp.fita = new Cais.Fita(this.mundo.cena, { dura: 0.2 }); this.modos.duelo = this.duelo.modo; this.modos.caiu = this.duelo.caiu; this.modos.menu = new MenuDoCais(this); this.modos.campanha = new Menu(this);
     this.modo = null; this.agora = 0; this.lentoAte = 0; this.pausado = false; this.musica = 0; this.graca = 0; this.semDano = false; this.invencivel = false; this.tudoLiberado = false; this.tempoAtivo = false; this.mostrarFio = true; this.quantoFio = 1; this.troca = null; this.caindo = false; this.triploAte = -9; this.corteAte = -9; this.lentosAte = -9; this.ecoN = 0; this.eco = { e: null, t: 0, dano: 0 }; this.ultPonta = -1; this.tPonta = -9; this.contAg = 0; this.contPu = 0;
     this.registro = this.debug ? { danos: [], golpes: 0, fracos: 0, eventos: [] } : null; this.fps = 72; this.lentidao = 0; this._v = new V3(); this.testado = 0;
     if (this.save.altura) this.jogador.body.alturaMedida = this.save.altura; this.entradaPC.h = this.save.altura || CONFIG.corpo.alturaPadrao; this.aplicarAjustes(); this.redimensionar(); addEventListener('resize', () => this.redimensionar());
@@ -1874,10 +1959,10 @@ class Jogo {
     r.compile(this.mundo.cena, this.camera); this.antes = performance.now(); if (!window.semLaco) r.setAnimationLoop((t, f) => this.quadro(t, f));
   }
   get body() { return this.jogador.body; }
-  get semAvanco() { return !['horda', 'chefe', 'treino'].includes(this.nomeDoModo); }
+  get semAvanco() { return !['horda', 'chefe', 'treino', 'duelo'].includes(this.nomeDoModo); }
   get int() { return CONFIG.intensidade[this.save.ajustes.intensidade]; }
   redimensionar() { if (this.render.xr.isPresenting) return; this.render.setSize(innerWidth, innerHeight); this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
-  aplicarAjustes() { const a = this.save.ajustes; this.som.mudarVolume(a.volume); this.mundo.mudarQualidade(a.qualidade); this.entradaPC.canhoto = a.canhoto; this.entradaPC.angulo = a.angulo; this.arsenal.novo = true; }
+  aplicarAjustes() { const a = this.save.ajustes; this.som.mudarVolume(a.volume); const q = Math.min(2, Math.max(a.qualidade, this.quedaQ || 0)); this.mundo.mudarQualidade(q); this.arena.mudarQualidade(q); this.entradaPC.canhoto = a.canhoto; this.entradaPC.angulo = a.angulo; this.arsenal.novo = true; }
   recalcular() { const d = this.save.descida; this.mods = calcularMods(d ? d.pactos : [], this.save.perm, d ? d.portao : null); this.jogador.vidaMax = this.mods.vidaMax; this.torcida.mult = this.mods.torcida; }
 
   /* ---- entrar e sair da realidade virtual ---- */
@@ -1895,14 +1980,15 @@ class Jogo {
 
   /* ---- troca de modo, com a visão escurecendo quando o jogador muda de lugar ---- */
   irPara(nome, op = {}, escurecer = true) { if (this.pausado) this.pausar(false); if (!escurecer || !this.modo) { this.#trocar(nome, op); this.jogador.pretoAlvo = 0; return; } this.troca = { nome, op }; this.jogador.pretoAlvo = 1; }
-  #trocar(nome, op) { if (this.modo) this.modo.sair(); this.ui.faixaT = Math.min(this.ui.faixaT, 0.01); this.troca = null; this.caindo = false; this.modo = this.modos[nome]; this.nomeDoModo = nome; this.modo.entrar(op); if (this.registro) this.registro.eventos.push(nome); }
+  #trocar(nome, op) { if (this.modo) this.modo.sair(); this.ui.faixaT = Math.min(this.ui.faixaT, 0.01); this.troca = null; this.caindo = false; this.palco(PALCO_CAIS.has(nome)); this.modo = this.modos[nome]; golpeVale.duelo = nome === 'duelo'; this.nomeDoModo = nome; this.modo.entrar(op); if (this.registro) this.registro.eventos.push(nome); }
+  palco(cais) { if (this.ui) this.ui.falaEsc = arguments[0] ? 0.72 : 1; if (this.cais === cais) return; this.cais = cais; this.mundo.mudarPalco(this.arena, cais); this.som.lugar(cais); this.jogador.circulo.position.y = cais ? 0.045 : 0.012; if (!cais) { this.arsenal.ativa = 'cajado'; this.arsenal.novo = true; } }
   comecarDescida() { const s = this.save; s.perm.descidas++; s.descida = descidaNova(1, []); this.cofre.salvar(); if (s.prologoFeito) this.irPara('portao', { novo: true }); else this.irPara('prologo'); }
   continuar() { const d = this.save.descida; if (!d) return this.comecarDescida(); if (!this.save.prologoFeito && d.fase === 'portao') return this.irPara('prologo'); this.arsenal.ativa = d.arma === 'espada' && this.save.perm.espada ? 'espada' : 'cajado'; this.recalcular(); this.irPara(d.fase === 'portao' ? 'portao' : d.fase); }
 
   /* ---- pausa: botão Y ---- */
   pausar(v = !this.pausado) {
     if (v === this.pausado || !this.modo || this.nomeDoModo === 'menu' || this.troca || this.caindo) return; this.pausado = v; const u = this.ui, A = this.arsenal;
-    if (v) { this.modoArma = A.modo; A.modo = 'marreta'; A.novo = true; this.cancelarAtaques(); this.diretor.esconder(true); this.caronte.grupo.visible = false; this.basePausa = u.base(); if (this.nomeDoModo === 'treino') this.modo.g.visible = false; this.#menuDaPausa(); } else { for (const p of [...u.daPausa, ...u.pequenas]) p.sumir(); A.modo = this.modoArma; A.novo = true; if (this.nomeDoModo === 'treino') this.modo.g.visible = true; this.diretor.esconder(false); if (this.caronte.estado !== 'fora') this.caronte.grupo.visible = true; this.graca = this.agora + 1.2; if (this.jogador.body.medindo && this.nomeDoModo !== 'prologo') this.jogador.body.medindo = false; }
+    if (v) { this.modoArma = A.modo; if (!this.cais) A.modo = 'marreta'; A.novo = true; this.cancelarAtaques(); this.diretor.esconder(true); this.caronte.grupo.visible = false; this.basePausa = u.base(); if (this.nomeDoModo === 'treino') this.modo.g.visible = false; this.#menuDaPausa(); } else { for (const p of [...u.daPausa, ...u.pequenas]) p.sumir(); A.modo = this.modoArma; A.novo = true; if (this.nomeDoModo === 'treino') this.modo.g.visible = true; this.diretor.esconder(false); if (this.caronte.estado !== 'fora') this.caronte.grupo.visible = true; this.graca = this.agora + 1.2; if (this.jogador.body.medindo && this.nomeDoModo !== 'prologo') this.jogador.body.medindo = false; }
   }
   #menuDaPausa() {
     const u = this.ui, b = this.basePausa, limpar = () => { for (const p of [...u.daPausa, ...u.pequenas]) p.sumir(); }; limpar(); this.medeNaPausa = false;
@@ -1911,7 +1997,7 @@ class Jogo {
     if (this.debug) l.push(['Pular horda', 'teste', () => { this.pausar(false); this.pularHorda(); }], ['Invencível', this.invencivel ? 'ligado' : 'desligado', () => { this.invencivel = !this.invencivel; this.#menuDaPausa(); }]);
     l.forEach(([t, s, f], i) => u.placa(u.daPausa, (i - (l.length - 1) / 2) * 27, 0.95, 0.78, b, [{ t, m: 0.05, peso: 700 }, { t: s, m: 0.032, cor: COR.cinza }], { atraso: i * 0.05, aoBater: (p) => { this.som.toque(p.c); f(p); } }));
   }
-  pularHorda() { if (this.nomeDoModo === 'horda') this.diretor.vencerTudo(); else if (this.nomeDoModo === 'chefe' && this.caronte.vivo) { this.caronte.vida = 1; this.caronte.estado = 'preso'; this.caronte.receber({ dano: 9, arma: 'onda' }); } }
+  pularHorda() { if (this.nomeDoModo === 'duelo') { const c = this.duelo.modo.chefe; if (c.vivo) { c.pronto = true; c.receber({ dano: c.vidaMax * 0.2, corte: true, tipo: 'direita', v: 6, arma: 'celeste' }); } return; } if (this.nomeDoModo === 'horda') this.diretor.vencerTudo(); else if (this.nomeDoModo === 'chefe' && this.caronte.vivo) { this.caronte.vida = 1; this.caronte.estado = 'preso'; this.caronte.receber({ dano: 9, arma: 'onda' }); } }
 
   /* ---- perguntas que os inimigos fazem ---- */
   foraDaVisao(p) { const j = this.jogador; return Math.abs(angDif(Math.atan2(p.x - j.pos.x, p.z - j.pos.z), j.ang)) > CONFIG.avisos.anguloDaVisao * GRAU; }
@@ -1921,52 +2007,53 @@ class Jogo {
   cancelarAtaques() { for (const a of this.ataques) a.cancelar();  for (const b of this.brasas) if (b.ativa) b.apagar(false); for (const e of this.diretor.arremessadores) if (e.vivo) e.largarAtaque(); }
   lancarBrasa(dono, x, y, z, aviso) { for (const b of this.brasas) if (!b.ativa) { b.lancar(dono, x, y, z, aviso); return; } }
   vibrar(i, f, ms) { this.ent.vibrar(i, f, ms); }
-  vibrarArma(f, ms) { const A = this.arsenal; this.vibrar(A.iDom, f, ms); if (A.doisPunhos) this.vibrar(1 - A.iDom, f * 0.8, ms); }
-  contar(campo, n = 1) { const d = this.save.descida; if (d && this.tempoAtivo) { d.resumoHorda[campo] += n; d.resumoAto[campo] += n; } }
+  vibrarArma(f, ms, A = null) { A = A || this.arsenal; this.vibrar(A.iDom, f, ms); if (A.doisPunhos) this.vibrar(1 - A.iDom, f * 0.8, ms); }
+  contar(campo, n = 1) { if (this.modo && this.modo.feitos && campo in this.modo.feitos) this.modo.feitos[campo] += n; const d = this.save.descida; if (d && this.tempoAtivo) { d.resumoHorda[campo] += n; d.resumoAto[campo] += n; } }
   acao(tipo) { const m = this.torcida.acao(tipo); if (m > 0) this.som.ovacao(0.5 + this.torcida.nivel * 0.2); }
   ganhar(n) { const v = Math.round(n * this.mods.dracmas * this.torcida.dados.dracmas); this.save.perm.dracmas += v; this.som.moedas(Math.ceil(v / 5)); return v; }
 
   /* ---- o jogador bate ---- */
   golpes(agora) {
-    const A = this.arsenal; if (!A.maoAtiva || A.id === 'marreta') return; const t = this.modos.treino;
-    if (this.modo === t) { if (t.tocado(A)) this.#acertar(t, agora); return; }
-    for (let i = 0; i < this.diretor.todos.length; i++) { const e = this.diretor.todos[i]; if (e.vivo && e.tocado(A)) this.#acertar(e, agora); } if (this.caronte.vivo && this.caronte.tocado(A)) this.#acertar(this.caronte, agora);
+    const A = this.arsenal, t = this.modos.treino; if (A.id === 'marreta') return;
+    for (const W of A.armas) { if (!W.maoAtiva) continue; if (this.modo === t) { if (t.tocado(W)) this.#acertar(t, agora, W); continue; } for (let i = 0; i < this.diretor.todos.length; i++) { const e = this.diretor.todos[i]; if (e.vivo && e.tocado(W)) this.#acertar(e, agora, W); } if (this.caronte.vivo && this.caronte.tocado(W)) this.#acertar(this.caronte, agora, W); }
+    if (this.modo === t || !A.maoAtiva) return;
     if (A.tocarBalanco && agora < this.corteAte && A.id === 'espada' && A.v > CONFIG.armas.corteDeVento.vMin) { this.corteAte = -9; this.#corteDeVento(); }
   }
-  #acertar(e, agora) {
-    const A = this.arsenal, j = this.jogador, C = CONFIG.golpe, Q = CONFIG.quebra, vale = golpeVale(A.v, A.percurso, this.save.ajustes.vMin), px = pontoDoGolpe.x, py = pontoDoGolpe.y, pz = pontoDoGolpe.z, ponta = pontoDoGolpe.distanceToSquared(A.b) <= pontoDoGolpe.distanceToSquared(A.a) ? 1 : 0;
+  #acertar(e, agora, A) {
+    const j = this.jogador, C = CONFIG.golpe, Q = CONFIG.quebra, vale = golpeVale(A.v, A.percurso, this.save.ajustes.vMin), px = pontoDoGolpe.x, py = pontoDoGolpe.y, pz = pontoDoGolpe.z, ponta = pontoDoGolpe.distanceToSquared(A.b) <= pontoDoGolpe.distanceToSquared(A.a) ? 1 : 0;
     if (agora - e.ultimo[A.id] < C.intervaloMs / 1000 || (e === this.modos.treino && agora - e.ultimo < C.intervaloMs / 1000)) return; const treino = e === this.modos.treino;
     const dx = e.pos.x - j.pos.x, dz = e.pos.z - j.pos.z, n = Math.hypot(dx, dz) || 1, vel = A.vB >= A.vA ? A.dB : A.dA, tipo = A.tipoDoGolpe(vel, dx / n, dz / n);
-    if (!vale) { if (agora - (e.tFraco || -9) > 0.5 && A.v > 0.35) { e.tFraco = agora; this.som.fraco(pontoDoGolpe); this.vibrarArma(0.12, 25); if (treino) e.medirGolpe(A, false, 0, tipo, agora); if (this.registro) this.registro.fracos++; } return; }
-    const dano = calcularDano({ base: A.cfg.base, v: A.v, vMin: this.save.ajustes.vMin, umaMao: A.id === 'cajado' && !A.doisPunhos ? A.cfg.umaMao : 1, pacto: this.mods.danoGolpe, triplo: agora < this.triploAte ? this.mods.orgulho.vezes : 1 }), f = limitar(dano / 36, 0.35, 1);
-    if (treino) { e.ultimo = agora; e.tFraco = agora; e.medirGolpe(A, true, dano, tipo, agora); const cx = -vel.x * (dz / n) + vel.z * (dx / n), cc = this.cortes.tentar(e, cx, vel.y); if (cc) { this.#brilhoDoCorte(cc, px, py, pz, e.pos); if (cc.ultimo) e.golpes = 0; return; } e.golpes = (e.golpes || 0) + 1; if (e.golpes >= 3 && !this.cortes.de(e)) { this.cortes.iniciar(e, 3); this.som.quebraGuarda(pontoDoGolpe); this.fx.clarao(px, py, pz, 0x7ff5e6, 0.8, 0.3); this.ui.anunciar('Siga os riscos', 'Corte ao longo de cada linha', 2.4, COR.turquesa, 2.6, 1.3); } this.fx.faiscar(px, py, pz, 8, 0xffd9a0, { vel: 3 }); this.som.golpe(pontoDoGolpe, f, 'madeira'); this.vibrarArma(0.55 + 0.45 * f, 50 + 50 * f); this.mundo.soltar(px, py, pz, 6 + Math.round(f * 6), 0xd1b071, { vel: 1.2 + f, tam: 0.02 }); return; }
-    e.ultimo[A.id] = agora; e.tFraco = agora; const lado = -vel.x * (dz / n) + vel.z * (dx / n), nv = vel.length() || 1, corte = this.cortes.tentar(e, lado, vel.y); if (e.reagir) e.reagir(lado / nv, vel.y / nv, corte ? 1.15 : f);
+    if (!vale) { if (agora - (e.tFraco || -9) > 0.5 && A.v > 0.35) { e.tFraco = agora; this.som.fraco(pontoDoGolpe); this.vibrarArma(0.12, 25, A); if (treino) e.medirGolpe(A, false, 0, tipo, agora); if (this.registro) this.registro.fracos++; } return; }
+    const duelo = this.nomeDoModo === 'duelo', curto = duelo && golpeCurto(A), largo = duelo ? (curto ? 0.16 : misturar(0.75, 1.35, limitar((A.arco - 0.62) / 1.05))) : 1; if (duelo) this.modo.golpeCurto(curto);
+    const dano = largo * calcularDano({ base: A.cfg.base, v: A.v, vMin: this.save.ajustes.vMin, umaMao: A.id === 'cajado' && !A.doisPunhos ? A.cfg.umaMao : 1, pacto: this.mods.danoGolpe, triplo: agora < this.triploAte ? this.mods.orgulho.vezes : 1 }), f = limitar(dano / 36, 0.35, 1);
+    if (treino) { e.ultimo = agora; e.tFraco = agora; e.medirGolpe(A, true, dano, tipo, agora); const cx = -vel.x * (dz / n) + vel.z * (dx / n), cc = this.cortes.tentar(e, cx, vel.y); if (cc) { this.#brilhoDoCorte(cc, px, py, pz, e.pos); if (cc.ultimo) e.golpes = 0; return; } e.golpes = (e.golpes || 0) + 1; if (e.golpes >= 3 && !this.cortes.de(e)) { this.cortes.iniciar(e, 3); this.som.quebraGuarda(pontoDoGolpe); this.fx.clarao(px, py, pz, 0x7ff5e6, 0.8, 0.3); this.ui.anunciar('Siga os riscos', 'Corte ao longo de cada linha', 2.4, COR.turquesa, 2.6, 1.3); } this.fx.faiscar(px, py, pz, 8, 0xffd9a0, { vel: 3 }); this.som.golpe(pontoDoGolpe, f, 'madeira'); this.vibrarArma(0.55 + 0.45 * f, 50 + 50 * f, A); this.mundo.soltar(px, py, pz, 6 + Math.round(f * 6), 0xd1b071, { vel: 1.2 + f, tam: 0.02 }); return; }
+    e.ultimo[A.id] = agora; e.tFraco = agora; const lado = -vel.x * (dz / n) + vel.z * (dx / n), nv = vel.length() || 1, sec = A !== this.arsenal ? 1 : 0, corte = curto ? null : this.cortes.tentar(e, lado, vel.y, sec), cb = duelo && !curto ? this.duelo.combo.bater(sec, tipo, agora, !!corte, corte ? corte.certa : false) : null; if (e.reagir) e.reagir(lado / nv, vel.y / nv, corte ? 1.15 : f);
     if (corte) { // golpe em cima do risco
-      const base = e === this.caronte ? CONFIG.caronte.danoCorte : (e.vidaMax * (e.cfg.fracao || Q.fracao)) / e.cfg.cortes, forte = base * (corte.ultimo ? Q.arremate : 1) * Math.max(1, this.mods.danoGolpe); if (this.registro) { this.registro.golpes++; this.registro.cortes = (this.registro.cortes || 0) + 1; }
-      this.contar(A.doisPunhos ? 'duas' : A.iDom === 1 ? 'direita' : 'esquerda'); this.acao(tipo); this.especial.golpe(tipo, this.mods.especial); this.especial.valor = Math.min(CONFIG.especial.cheio, this.especial.valor + 4); this.#brilhoDoCorte(corte, px, py, pz, e.pos, e.cfg.luz); e.receber({ dano: forte, tipo, v: A.v, arma: A.id, ponto: pontoDoGolpe, corte: true }); if (corte.ultimo && e.vivo && e !== this.caronte) e.quebrado = Math.min(e.quebrado, 0.5); return;
+      const base = e === this.caronte ? CONFIG.caronte.danoCorte : (e.vidaMax * (e.cfg.fracao || Q.fracao)) / e.cfg.cortes, forte = base * (corte.ultimo ? Q.arremate : corte.meio ? 0.6 : 1) * (duelo ? (corte.certa ? 1.1 : 0.85) : 1) * Math.max(1, this.mods.danoGolpe); if (this.registro) { this.registro.golpes++; this.registro.cortes = (this.registro.cortes || 0) + 1; }
+      this.contar(A.doisPunhos ? 'duas' : A.iDom === 1 ? 'direita' : 'esquerda'); this.acao(tipo); this.especial.golpe(tipo, this.mods.especial); this.especial.valor = Math.min(CONFIG.especial.cheio, this.especial.valor + 4); this.#brilhoDoCorte(corte, px, py, pz, e.pos, duelo ? Cais.DUELO.cor[sec ? 'jogador2' : 'jogador'] : e.cfg.luz, A); e.receber({ dano: forte, tipo, v: A.v, arma: A.id, ponto: pontoDoGolpe, corte: true }); if (corte.ultimo && e.vivo && e !== this.caronte) e.quebrado = Math.min(e.quebrado, 0.5); return;
     }
-    const feito = e.receber({ dano, tipo, v: A.v, arma: A.id, ponto: pontoDoGolpe }); if (this.registro) this.registro.golpes++;
+    this.fechando = !!(cb && cb.fecho); const feito = e.receber({ dano: dano * (cb ? cb.mult : 1), tipo, v: A.v, arma: A.id, ponto: pontoDoGolpe, fecho: cb ? cb.fecho : null }); if (this.registro) this.registro.golpes++; if (cb && cb.fecho) this.duelo.fechar(cb, e, px, py, pz);
     this.contar(A.doisPunhos ? 'duas' : A.iDom === 1 ? 'direita' : 'esquerda'); this.acao(tipo); const variado = this.especial.golpe(tipo, this.mods.especial); if (this.especial.cheio && !this.avisouEspecial) { this.avisouEspecial = true; this.som.brilho(); this.vibrar(0, 0.7, 180); this.vibrar(1, 0.7, 180); }
-    const ux = vel.x / nv, uy = vel.y / nv, uz = vel.z / nv; if (e.aparouGolpe || e.naGuarda) { this.som.escudoInimigo(pontoDoGolpe); this.fx.faiscar(px, py, pz, 12, 0x9ffff0, { vel: 3.6, dx: ux * 0.8, dy: uy * 0.8, dz: uz * 0.8, abre: 0.8 }); this.fx.clarao(px, py, pz, 0x9ffff0, 0.26 + 0.12 * f, 0.13); this.vibrarArma(0.55 + 0.25 * f, 55); this.lentoAte = Math.max(this.lentoAte, agora + 0.045); } else { this.som.golpe(pontoDoGolpe, f, e.material); this.mundo.soltar(px, py, pz, 6 + Math.round(f * 8), e.cfg.luz, { vel: 1.6 + f * 1.4, tam: 0.024 }); this.fx.faiscar(px, py, pz, 14 + Math.round(8 * f), 0xffffff, { vel: 4.6, dx: ux, dy: uy, dz: uz, abre: 0.7 }); this.fx.clarao(px, py, pz, 0xfff4e0, 0.34 + 0.2 * f, 0.16); this.vibrarArma(0.6 + 0.4 * f, 60 + 50 * f); this.lentoAte = Math.max(this.lentoAte, agora + (C.cameraLentaMs / 1000) * f); }
+    const ux = vel.x / nv, uy = vel.y / nv, uz = vel.z / nv; if (e.aparouGolpe || e.naGuarda) { this.som.escudoInimigo(pontoDoGolpe); this.fx.faiscar(px, py, pz, 12, 0x9ffff0, { vel: 3.6, dx: ux * 0.8, dy: uy * 0.8, dz: uz * 0.8, abre: 0.8 }); this.fx.clarao(px, py, pz, 0x9ffff0, 0.26 + 0.12 * f, 0.13); this.vibrarArma(0.55 + 0.25 * f, 55, A); this.lentoAte = Math.max(this.lentoAte, agora + 0.045); } else { this.som.golpe(pontoDoGolpe, f, e.material); this.mundo.soltar(px, py, pz, 6 + Math.round(f * 8), e.cfg.luz, { vel: 1.6 + f * 1.4, tam: 0.024 }); this.fx.faiscar(px, py, pz, 14 + Math.round(8 * f), 0xffffff, { vel: 4.6, dx: ux, dy: uy, dz: uz, abre: 0.7 }); this.fx.clarao(px, py, pz, 0xfff4e0, 0.34 + 0.2 * f, 0.16); this.vibrarArma(0.6 + 0.4 * f, 60 + 50 * f, A); this.lentoAte = Math.max(this.lentoAte, agora + (C.cameraLentaMs / 1000) * f); }
     if (this.mods.eco && variado && e.vivo && ++this.ecoN % this.mods.eco.cada === 0) { this.eco.e = e; this.eco.t = 0.22; this.eco.dano = feito * this.mods.eco.dano; }
     if (this.save.perm.duplo && A.id === 'cajado') { if (this.ultPonta >= 0 && ponta !== this.ultPonta && agora - this.tPonta < CONFIG.armas.pontaDupla.janela) { this.#ondaCurta(); this.ultPonta = -1; } else { this.ultPonta = ponta; this.tPonta = agora; } }
   }
   // o risco certo: rasgo de luz no ângulo do corte, cacos, câmera lenta e um tom mais alto a cada acerto
-  #brilhoDoCorte(c, x, y, z, alvo, cor = 0x39ffe6) {
+  #brilhoDoCorte(c, x, y, z, alvo, cor = 0x39ffe6, A = null) {
     const Q = CONFIG.quebra, j = this.jogador, dx = alvo.x - j.pos.x, dz = alvo.z - j.pos.z, n = Math.hypot(dx, dz) || 1, rx = (-dz / n) * Math.cos(c.ang), ry = Math.sin(c.ang), rz = (dx / n) * Math.cos(c.ang);
-    this.fx.clarao(x, y, z, 0xffffff, c.ultimo ? 1.25 : 0.8, c.ultimo ? 0.34 : 0.22, { giro: c.ang }); this.fx.clarao(x, y, z, cor, c.ultimo ? 1.5 : 0.75, c.ultimo ? 0.5 : 0.3, { anel: true });
+    const no = this.cais ? 0.45 : 1; this.fx.clarao(x, y, z, 0xffffff, (c.ultimo ? 1.25 : 0.8) * no, c.ultimo ? 0.30 : 0.18, { giro: c.ang }); if (this.cais && c.ultimo) this.anelTarde = { t: 0.12, x: alvo.x, y, z: alvo.z, cor }; else this.fx.clarao(x, y, z, cor, c.ultimo ? 1.5 : 0.75, c.ultimo ? 0.5 : 0.3, { anel: true });
     for (const s of [-1, 1]) this.fx.faiscar(x, y, z, c.ultimo ? 24 : 13, s > 0 ? 0xffffff : cor, { vel: 6.5, dx: rx * s, dy: ry * s, dz: rz * s, abre: 0.28, vida: 0.38, grav: 2 });
-    this.mundo.soltar(x, y, z, c.ultimo ? 16 : 8, cor, { vel: 2.4, tam: 0.032, vida: 0.8 }); this.mundo.pulsoPiso = 1; this.som.corteCerto(pontoDoGolpe, c.n); if (c.ultimo) { this.som.arremate(pontoDoGolpe); this.som.ovacao(0.9); } this.vibrarArma(1, c.ultimo ? 160 : 90); this.lentoAte = Math.max(this.lentoAte, this.agora + (c.ultimo ? Q.lentoArremate : Q.lentoCorte));
+    this.mundo.soltar(x, y, z, c.ultimo ? 16 : 8, cor, { vel: 2.4, tam: 0.032, vida: 0.8 }); this.mundo.pulsoPiso = 1; this.som.corteCerto(pontoDoGolpe, c.n); if (c.ultimo) { this.som.arremate(pontoDoGolpe); this.som.ovacao(0.9); } this.vibrarArma(1, c.ultimo ? 160 : 90, A); if (c.ultimo) { this.vibrar(0, 1, 160); this.vibrar(1, 1, 160); } this.lentoAte = Math.max(this.lentoAte, this.agora + (c.ultimo ? Q.lentoArremate : Q.lentoCorte * (this.cais ? 0.6 : 1)));
   }
   aoQuebrar(e) {
-    const y = e.modelo.altura * 0.62 * e.esc; this.som.quebraGuarda(e.pos); this.fx.clarao(e.pos.x, y, e.pos.z, 0x7ff5e6, 1.1, 0.32, { giro: 0 }); this.fx.clarao(e.pos.x, y, e.pos.z, 0xffffff, 1.3, 0.45, { anel: true }); this.fx.faiscar(e.pos.x, y, e.pos.z, 26, 0x9ffff0, { vel: 5.5 }); this.mundo.soltar(e.pos.x, y, e.pos.z, 14, 0x7ff5e6, { vel: 2.6, tam: 0.034, vida: 0.8 }); this.lentoAte = Math.max(this.lentoAte, this.agora + CONFIG.quebra.lentoQuebra); this.vibrarArma(1, 150); this.mundo.pulsoPiso = 1;
-    const p = this.save.perm; if (!p.viuQuebra) { p.viuQuebra = true; this.ui.anunciar('Guarda quebrada', 'Corte ao longo dos riscos', 3, COR.turquesa, 2.6, 1.3); }
+    const y = e.modelo.altura * 0.62 * e.esc; this.som.quebraGuarda(e.pos); if (!this.fechando) { this.fx.clarao(e.pos.x, y, e.pos.z, 0x7ff5e6, this.cais ? 0.5 : 1.1, this.cais ? 0.2 : 0.32, { giro: 0 }); this.fx.clarao(e.pos.x, y, e.pos.z, this.cais ? 0x9ffff0 : 0xffffff, this.cais ? 1.0 : 1.3, this.cais ? 0.32 : 0.45, { anel: true }); } this.fx.faiscar(e.pos.x, y, e.pos.z, 26, 0x9ffff0, { vel: 5.5 }); this.mundo.soltar(e.pos.x, y, e.pos.z, 14, 0x7ff5e6, { vel: 2.6, tam: 0.034, vida: 0.8 }); this.lentoAte = Math.max(this.lentoAte, this.agora + CONFIG.quebra.lentoQuebra); this.vibrarArma(1, 150); this.mundo.pulsoPiso = 1;
+    const p = this.save.perm; if (!p.viuQuebra && !this.cais) { p.viuQuebra = true; this.ui.anunciar('Guarda quebrada', 'Corte ao longo dos riscos', 3, COR.turquesa, 3.0, this.jogador.altura * 1.28); }
   }
   // vencido: vira cristal e estoura
   estilhacar(e, n) { const x = e.pos.x, z = e.pos.z, y = e.modelo.altura * 0.55 * e.esc, c = e.cfg.luz; this.fx.clarao(x, y, z, c, 1.7, 0.42); this.fx.clarao(x, y, z, 0xffffff, 1.9, 0.5, { anel: true }); this.fx.faiscar(x, y, z, 30, c, { vel: 6, vida: 0.5, grav: 3 }); this.mundo.soltar(x, y, z, n, c, { vel: 3.0, tam: 0.05, vida: 1.2, grav: 5, sobe: 1.8 }); this.mundo.soltar(x, y + 0.2, z, 8, 0xffffff, { vel: 2.2, tam: 0.03, vida: 0.9 }); this.mundo.anel(x, z, 1.3, 0.45); this.mundo.pulsoPiso = 1; }
   aoAvancar(x, z) { this.fx.tunel(x, z); this.som.avanco(); this.vibrar(0, 0.5, 90); this.vibrar(1, 0.5, 90); this.save.perm.viuAvanco = true; this.lentoAte = Math.max(this.lentoAte, this.agora + 0.05); }
   aoChegar(e) { const A = CONFIG.avanco, p = this.jogador.pos; if (!e || !e.vivo || e.distancia() > 1.6) return; e.abalar(A.abalo); if (e.posturaMax <= 0) e.tonto = 0.5; e.reagir(0, 0, 0.8); this.fx.clarao(misturar(p.x, e.pos.x, 0.6), 1.1, misturar(p.z, e.pos.z, 0.6), 0x9ffff0, 0.6, 0.22, { anel: true }); this.vibrar(0, 0.8, 70); this.vibrar(1, 0.8, 70); }
-  #bloqueioPerfeito(a) { const j = this.jogador, d = a.dono; this.contar('bloqueou'); this.acao('aparar'); this.som.bloqueioPerfeito(j.pos); this.vibrar(0, 1, 110); this.vibrar(1, 1, 110); const x = misturar(j.pos.x, d.pos.x, 0.42), y = j.altura * 0.76, z = misturar(j.pos.z, d.pos.z, 0.42), rx = a.dir.z * Math.cos(a.linha), rz = -a.dir.x * Math.cos(a.linha), ry = Math.sin(a.linha); this.fx.clarao(x, y, z, 0xffc26a, 0.75, 0.26, { giro: a.linha }); this.fx.clarao(x, y, z, 0xffe9b8, 0.6, 0.3, { anel: true }); for (const s of [-1, 1]) this.fx.faiscar(x, y, z, 14, 0xffb050, { vel: 5.5, dx: rx * s, dy: ry * s, dz: rz * s, abre: 0.35 }); this.lentoAte = Math.max(this.lentoAte, this.agora + 0.09); if (d.abalar) d.abalar(CONFIG.quebra.bloqueio); }
+  #bloqueioPerfeito(a) { const j = this.jogador, d = a.dono; this.contar('bloqueou'); this.acao('aparar'); this.som.bloqueioPerfeito(j.pos); this.vibrar(0, 1, 110); this.vibrar(1, 1, 110); const ch = this.#choque(d), x = ch ? ch.x : misturar(j.pos.x, d.pos.x, 0.42), y = ch ? ch.y : j.altura * 0.76, z = ch ? ch.z : misturar(j.pos.z, d.pos.z, 0.42), rx = a.dir.z * Math.cos(a.linha), rz = -a.dir.x * Math.cos(a.linha), ry = Math.sin(a.linha); this.fx.clarao(x, y, z, 0xffc26a, 0.75, 0.26, { giro: a.linha }); this.fx.clarao(x, y, z, 0xffe9b8, 0.6, 0.3, { anel: true }); for (const s of [-1, 1]) this.fx.faiscar(x, y, z, 14, 0xffb050, { vel: 5.5, dx: rx * s, dy: ry * s, dz: rz * s, abre: 0.35 }); this.lentoAte = Math.max(this.lentoAte, this.agora + 0.09); if (this.nomeDoModo === 'duelo') this.duelo.combo.defendeu(this.agora, a.tipo === 'cruz'); if (a.tipo === 'cruz') { for (const g of [0.785, -0.785]) this.fx.clarao(x, y, z, g > 0 ? 0xffd23f : 0x59e6ff, 1.0, 0.36, { giro: g, rasgo: true }); this.fx.faiscar(x, y, z, 34, 0xffd890, { vel: 7, abre: 1, vida: 0.5 }); this.lentoAte = Math.max(this.lentoAte, this.agora + 0.2); } if (d.abalar) d.abalar(CONFIG.quebra.bloqueio * (a.tipo === 'cruz' ? 2.6 : 1)); }
   #emCone(ang, alcance, meio, dano, arma) { const j = this.jogador; for (let i = 0; i < this.diretor.todos.length; i++) { const e = this.diretor.todos[i]; if (e.vivo && e.distancia() < alcance && Math.abs(angDif(e.angulo(), ang)) < meio) { this._v.set(e.pos.x, 1.1, e.pos.z); e.receber({ dano, tipo: arma, v: 9, arma: 'onda', ponto: this._v }); this.som.golpe(this._v, 0.6, e.material); } } if (this.caronte.vivo && this.caronte.estado === 'preso' && Math.abs(angDif(this.caronte.angulo(), ang)) < meio) this.caronte.receber({ dano, arma: 'onda', tipo: arma }); }
   #ondaCurta() { const j = this.jogador, C = CONFIG.armas.pontaDupla; this.mundo.arco(j.pos.x, j.altura * 0.68, j.pos.z, j.ang, C.alcance * 0.75, 0.32, { larg: 1.0 }); this.som.corte(j.pos); this.vibrarArma(1, 90); this.#emCone(j.ang, C.alcance, C.angulo * GRAU, C.dano * this.mods.danoGolpe, 'onda'); }
   #corteDeVento() { const j = this.jogador, C = CONFIG.armas.corteDeVento; this.mundo.arco(j.pos.x, j.altura * 0.7, j.pos.z, j.ang, C.alcance, C.alcance / C.vel, { larg: 0.95, inclina: 0.35 }); this.som.corte(j.pos); this.vibrarArma(1, 90); this.#emCone(j.ang, C.alcance, 0.32, C.dano * this.mods.danoGolpe, 'corte'); }
@@ -1978,7 +2065,7 @@ class Jogo {
   /* ---- o jogador é atacado ---- */
   resultadoDoAtaque(a, res, perfeita) {
     if (this.registro) this.registro.eventos.push(`${a.tipo}:${res}`);
-    if (res === 'aparou') { this.#aparou(a.dono.pos); if (a.dono.abalar) a.dono.abalar(CONFIG.quebra.aparar); }
+    if (res === 'aparou') { if (this.nomeDoModo === 'duelo') this.duelo.combo.defendeu(this.agora, false); this.#aparou(a.dono.pos, a.dono); if (a.dono.abalar) a.dono.abalar(CONFIG.quebra.aparar); }
     else if (res === 'bloqueou' && a.alinhou) this.#bloqueioPerfeito(a);
     else if (res === 'bloqueou') { this.contar('bloqueou'); this.som.bloqueio(this.jogador.pos); this.vibrarArma(0.8, 110); this.vibrar(1 - this.arsenal.iDom, 0.6, 90); this.ferir(danoRecebido(a.dano, a.defesa, this.mods), a, true); }
     else if (res === 'acertou') this.ferir(a.dano, a, false);
@@ -1988,13 +2075,15 @@ class Jogo {
     if (this.registro) this.registro.eventos.push(`brasa:${res}`); const falso = { tipo: 'brasa', dano: CONFIG.inimigos.arremessador.dano, real: b.avisoTotal + b.t, fora: this.foraDaVisao(b.pos), dono: b.dono };
     if (res === 'aparou') { this.contar('aparou'); this.acao('aparar'); this.#premioDeAparar(); } else if (res === 'bloqueou') { this.contar('bloqueou'); this.som.bloqueio(b.pos); this.vibrar(0, 0.7, 90); this.vibrar(1, 0.7, 90); this.ferir(danoRecebido(falso.dano, segura, this.mods), falso, true); } else if (res === 'acertou') this.ferir(falso.dano, falso, false); else this.#escapou('esquivou', false);
   }
-  #aparou(p) { this.contar('aparou'); this.acao('aparar'); this.som.aparar(p); this.vibrarArma(1, 130); this.lentoAte = this.agora + CONFIG.golpe.cameraLentaMs / 1000; this._v.set(misturar(this.jogador.pos.x, p.x, 0.45), this.jogador.altura * 0.8, misturar(this.jogador.pos.z, p.z, 0.45)); this.mundo.soltar(this._v.x, this._v.y, this._v.z, 16, 0xfff1c4, { vel: 2.6, tam: 0.014, vida: 0.4 }); this.#premioDeAparar(); }
+  // onde a arma do jogador e a do chefe chegam mais perto uma da outra
+  #choque(d) { if (!this.cais || !d || !d.pw) return null; const c = d.bw, e = d.pw, o = this._ch || (this._ch = new V3()); let m = 9; for (const A of this.arsenal.armas) for (let i = 0; i <= 14; i++) { const a = A.a, b = A.b; const u = i / 14, x = a.x + (b.x - a.x) * u, y = a.y + (b.y - a.y) * u, z = a.z + (b.z - a.z) * u; for (let k = 0; k <= 14; k++) { const w = k / 14, X = c.x + (e.x - c.x) * w, Y = c.y + (e.y - c.y) * w, Z = c.z + (e.z - c.z) * w, q = Math.hypot(x - X, y - Y, z - Z); if (q < m) { m = q; o.set(x + (X - x) * 0.4, y + (Y - y) * 0.4, z + (Z - z) * 0.4); } } } if (m > 0.9) return null; const j = this.jogador, dx = d.pos.x - j.pos.x, dz = d.pos.z - j.pos.z, D = Math.hypot(dx, dz) || 1, f = 0.68 / D; o.x += (j.pos.x + dx * f - o.x) * 0.65; o.y += (j.altura * 0.85 - o.y) * 0.65; o.z += (j.pos.z + dz * f - o.z) * 0.65; return o; }
+  #aparou(p, dono) { this.contar('aparou'); this.acao('aparar'); this.som.aparar(p); this.vibrarArma(1, 130); this.lentoAte = this.agora + CONFIG.golpe.cameraLentaMs / 1000; this._v.set(misturar(this.jogador.pos.x, p.x, 0.45), this.jogador.altura * 0.8, misturar(this.jogador.pos.z, p.z, 0.45)); const ch = this.#choque(dono); if (ch) this._v.copy(ch); if (this.cais) { this.fx.clarao(this._v.x, this._v.y, this._v.z, 0xffc26a, 0.55, 0.2); this.fx.faiscar(this._v.x, this._v.y, this._v.z, 16, 0xffe2a8, { vel: 4.5 }); } this.mundo.soltar(this._v.x, this._v.y, this._v.z, 16, 0xfff1c4, { vel: 2.6, tam: 0.014, vida: 0.4 }); this.#premioDeAparar(); }
   #premioDeAparar() { if (this.mods.orgulho) this.triploAte = this.agora + this.mods.orgulho.tempo; if (this.save.perm.vento) this.corteAte = this.agora + CONFIG.armas.corteDeVento.janela; }
   #escapou(res, perfeita) { const n = { agachou: 'agachar', pulou: 'pular', esquivou: 'esquivar' }[res]; if (res === 'esquivou') this.contar('esquivou'); this.acao(n); this.som.esquiva(perfeita); if (perfeita && this.mods.pressa) { for (const e of this.diretor.todos) if (e.vivo) e.congelar(this.mods.pressa.lento, this.mods.pressa.tempo, false); if (this.caronte.vivo) { this.caronte.lentoF = this.mods.pressa.lento; this.caronte.lento = this.mods.pressa.tempo; } } }
   ferir(dano, a, bloqueado) {
-    const j = this.jogador; if (dano < 0.5 || this.semDano) return; if (this.agora - j.ultimoDano < CONFIG.defesa.respiroAposDano || this.caindo) return; j.ultimoDano = this.agora; if (this.registro) this.registro.danos.push({ tipo: a.tipo, dano, aviso: a.real, fora: a.fora, bloqueado });
-    j.sangraCor = bloqueado ? 0.45 : 1; this.som.dor(); if (!bloqueado) { this.vibrar(0, 0.9, 180); this.vibrar(1, 0.9, 180); } const p = this.save.perm; if (this.mods.custoPorGolpe) p.dracmas = Math.max(0, p.dracmas - this.mods.custoPorGolpe); if (this.invencivel) return;
-    j.vida = Math.max(0, j.vida - dano); if (j.vida <= 0) this.#cair();
+    const j = this.jogador; if (this.nomeDoModo === 'duelo' && this.save.ajustes.intensidade !== 1) dano *= this.save.ajustes.intensidade ? 1.15 : 0.72; if (dano < 0.5 || this.semDano) return; if (this.agora - j.ultimoDano < CONFIG.defesa.respiroAposDano || this.caindo) return; j.ultimoDano = this.agora; if (this.registro) this.registro.danos.push({ tipo: a.tipo, dano, aviso: a.real, fora: a.fora, bloqueado });
+    if (this.nomeDoModo === 'duelo' && !bloqueado) this.duelo.combo.apanhou(); j.sangraCor = bloqueado ? 0.45 : 1; this.som.dor(); if (!bloqueado) { this.vibrar(0, 0.9, 180); this.vibrar(1, 0.9, 180); } const p = this.save.perm; if (this.mods.custoPorGolpe) p.dracmas = Math.max(0, p.dracmas - this.mods.custoPorGolpe); if (this.invencivel) return;
+    j.vida = Math.max(0, j.vida - dano); if (j.vida <= 0) { if (this.modo && this.modo.aoCair) this.modo.aoCair(); else this.#cair(); }
   }
   #cair() { // o fio puxa de volta: pactos voltam aos da entrada do ato; dracmas e compras ficam
     const d = this.save.descida; this.caindo = true; this.tempoAtivo = false; this.cancelarAtaques(); this.som.abismo(); this.ui.anunciar('O fio te puxa', '', 2, COR.ouro, 1.8, 1.0); Object.assign(d, { fase: 'portao', horda: 1, pactos: [...d.pactosEntrada], vida: null, portao: null, desconto: 0, quatroPactos: false, oferta: null, portoes: null, pactoEscolhido: false, torcida: 0, especial: 0, resumoAto: resumoVazio() }); this.cofre.salvar(); this.irPara('portao', { caiu: true });
@@ -2005,26 +2094,35 @@ class Jogo {
 
   /* ---- um passo de lógica: usado pelo laço e pelos testes ---- */
   passo(dt, frame = null) {
-    this.agora += dt; const agora = this.agora, j = this.jogador, E = this.ent, aj = this.save.ajustes; E.doisPunhos = this.arsenal.id === 'cajado'; E.linhaPedida = null; for (const a of this.ataques) if (a.ativo && a.contato < 0 && a.tipo === 'direto' && a.k > 0.25) { E.linhaPedida = a.linha; break; } E.atualizar(dt, agora, frame);
+    this.agora += dt; const agora = this.agora, j = this.jogador, E = this.ent, aj = this.save.ajustes; E.doisPunhos = this.arsenal.id === 'cajado'; E.linhaPedida = null; for (const a of this.ataques) if (a.ativo && a.contato < 0 && (a.tipo === 'direto' || a.tipo === 'cruz') && a.k > 0.25) { E.linhaPedida = a.tipo === 'cruz' ? 'x' : a.linha; break; } E.duasLaminas = this.arsenal.id === 'celeste'; E.atualizar(dt, agora, frame);
     if (!frame && E === this.entradaXR && !E.testando) return; if (this.aquece > 0 && E === this.entradaXR) { this.aquece--; if (this.aquece === 9) this.#mostrarTudo(true); if (this.aquece === 7) this.#mostrarTudo(false); j.localizar(E); j.mascara.visible = true; j.mascara.material.uniforms.uPreto.value = 1; if (this.aquece === 0) this.irPara('menu', {}, false); return; }
     j.localizar(E); if (!this.pausado && this.modo) j.mover(dt, E, aj); j.localizar(E); j.body.atualizar(dt, agora, E.cabPos); j.seguranca(E, dt); this.arsenal.atualizar(dt, agora, E); if (E.pausa) this.pausar();
     const P0 = this.pausado; this.mundo.limparManchas(); const dtI = P0 ? 0 : agora < this.lentoAte ? dt * CONFIG.golpe.cameraLentaFator : dt; // câmera lenta: só inimigos e partículas
     if (!P0 && this.modo) {
-      P.relogio.value += dtI; this.golpes(agora); for (let i = 0; i < this.ataques.length; i++) { const a = this.ataques[i]; if (a.ativo) a.atualizar(dtI * (a.dono.lentoF || 1), agora); } for (let i = 0; i < this.brasas.length; i++) this.brasas[i].atualizar(dtI, agora); this.modo.atualizar(dt, dtI, agora); this.cortes.atualizar(dt);
+      P.relogio.value += dtI; if (this.anelTarde && (this.anelTarde.t -= dt) <= 0) { const q = this.anelTarde; this.anelTarde = null; this.fx.clarao(q.x, q.y, q.z, q.cor, 1.5, 0.45, { anel: true }); } this.golpes(agora); for (let i = 0; i < this.ataques.length; i++) { const a = this.ataques[i]; if (a.ativo) a.atualizar(dtI * (a.dono.lentoF || 1), agora); } for (let i = 0; i < this.brasas.length; i++) this.brasas[i].atualizar(dtI, agora); this.modo.atualizar(dt, dtI, agora); this.cortes.atualizar(dt);
       if (this.eco.e) { this.eco.t -= dt; if (this.eco.t <= 0) { const e = this.eco.e; this.eco.e = null; if (e.vivo) { this._v.set(e.pos.x, 1.15, e.pos.z); e.receber({ dano: this.eco.dano, tipo: 'eco', v: 6, arma: 'eco', ponto: this._v }); this.som.golpe(this._v, 0.4, e.material); this.mundo.soltar(this._v.x, this._v.y, this._v.z, 8, 0xd8fff6, { vel: 1.6, tam: 0.016 }); } } }
       if (this.tempoAtivo) { this.torcida.atualizar(dt); this.contar('tempo', dt); if (this.especial.atualizar(dt, E)) this.ondaDeChoque(); if (j.body.agachamentos > this.contAg) this.contar('agachou', j.body.agachamentos - this.contAg); if (j.body.pulos > this.contPu) this.contar('pulou', j.body.pulos - this.contPu); }
     } else if (this.medeNaPausa) { const p = this.medeNaPausa, b = j.body; if (b.medindo) p.texto.escrever([{ t: 'Fique parado', m: 0.05, peso: 700 }, { t: `${Math.round(b.progresso * 100)}%`, m: 0.05 }]); else { this.medeNaPausa = false; this.save.altura = b.alturaMedida; this.cofre.salvar(); this.som.brilho(); p.texto.escrever([{ t: 'Medido', m: 0.05, peso: 700 }, { t: `${virgula(b.alturaMedida, 2)} m`, m: 0.05 }]); } }
+    if (this.cais) { Cais.AvisoLuz.t += dt; this.arena.atualizar(P0 ? dt * 0.4 : dtI < dt ? dt * 0.3 : dt, dt, j.pos); this.arena.pes(j.pos.x, j.pos.z); this.#agua(dt); }
     this.contAg = j.body.agachamentos; this.contPu = j.body.pulos; this.ui.atualizar(dt); this.mundo.atualizar(dt, P.relogio.value, this.tempoAtivo ? this.torcida.valor / 100 : 0.12, j.pos); this.mundo.atualizarDetritos(dtI); this.mundo.atualizarOndas(dtI); if (!P0) { this.fx.atualizar(dtI < dt ? dt * 0.35 : dt); for (const x of this.rastros) x.atualizar(dtI); } this.mundo.fecharManchas(); this.seta.mostrar(this.ataques, this.brasas, j);
     this.arsenal.mostrarPulso(j.vida * (this.mostrarFio ? 1 : 0) * this.quantoFio, j.vidaMax, this.save.perm.dracmas, this.especial.valor, this.mostrarFio); j.oculos(dt, aj); if (this.troca && j.preto >= 0.999) { const t = this.troca; this.#trocar(t.nome, t.op); j.pretoAlvo = 0; }
     this.som.atualizar(j.pos, j.olhar, this.tempoAtivo ? this.torcida.valor / 100 : 0.05, P0 ? 0 : this.musica);
+  }
+  // o jogador também mexe na água: passos e a ponta da espada
+  #agua(dt) {
+    const p = this.jogador.pos, A = this.arsenal, q = this._ag || (this._ag = { x: 0, z: 0, t: 0 }); if (Math.hypot(p.x - q.x, p.z - q.z) > 0.38) { q.x = p.x; q.z = p.z; this.arena.onda(p.x, p.z, 0.32); if (this.som.ctx) this.som.splash({ x: p.x, y: 0.1, z: p.z }, 0.22); } q.t -= dt;
+    if (A.maoAtiva && this.visivelArma !== false) { if (A.b.y < 0.07 && q.t <= 0) { q.t = 0.1; this.arena.onda(A.b.x, A.b.z, 0.25 + 0.08 * Math.min(8, A.v)); if (A.v > 2) { this.mundo.soltar(A.b.x, 0.06, A.b.z, 7, 0xe9cfe0, { vel: 1.6, tam: 0.013, vida: 0.5, grav: 7, sobe: 1.8 }); this.som.splash(A.b, 0.5); } } this.arena.luz(1, A.b.x, Math.max(0.2, A.b.y), A.b.z, Cais.DUELO.cor.jogador, 0.10 + 0.5 * limitar((A.v - 1.5) / 6)); }
   }
   quadro(t, frame) {
     const dt = limitar((t - this.antes) / 1000, 0.001, 0.05), cru = (t - this.antes) / 1000; this.antes = t; this.fps += (1 / Math.max(0.004, cru) - this.fps) * 0.05; const r = this.render;
     this.passo(dt, frame); if (!r.xr.isPresenting) { this.camera.position.copy(this.ent.cabPos); this.camera.quaternion.copy(this.ent.cabQuat); const v = !this.entradaPC.ligado && !this.debug; this.jogador.rig.visible = !v; if (v) this.#vitrine(t / 1000); } else this.jogador.rig.visible = true; r.info.reset(); r.render(this.mundo.cena, this.camera); this.#vigiarFps(dt); if (this.painel) this.painel(dt);
   }
-  #vitrine(t) { this.camera.position.set(Math.sin(t * 0.04) * 1.6, 1.55, 1.7); this.camera.rotation.set(0.05, Math.sin(t * 0.05) * 0.35, 0, 'YXZ'); }
+  #vitrine(t) { if (!this.modo) { P.relogio.value += 1 / 72; this.duelo.vitrine.atualizar(1 / 72); } this.camera.position.set(Math.sin(t * 0.07) * 1.1, 1.45, -0.2 + 0.5 * Math.sin(t * 0.05)); this.camera.rotation.set(0.09, 0.30 + Math.sin(t * 0.06) * 0.12, 0, 'YXZ'); }
   // se o headset não segura 72 quadros, baixa a qualidade um degrau: primeiro a torcida e, por último, as luzes
-  #vigiarFps(dt) { if (!this.render.xr.isPresenting || this.pausado) return; const a = this.save.ajustes; this.lentidao = this.fps < CONFIG.desempenho.baixarSeFpsAbaixo ? this.lentidao + dt : 0; if (this.lentidao > 4 && a.qualidade < 2) { a.qualidade++; this.lentidao = -4; this.aplicarAjustes(); this.cofre.salvar(); } }
+  #vigiarFps(dt) { // a queda vale só para esta sessão; se o headset folgar, a qualidade volta (no máximo duas tentativas)
+    if (!this.render.xr.isPresenting || this.pausado) return; this.emVR = (this.emVR || 0) + dt; if (this.emVR < 12) return; const D = CONFIG.desempenho, q = Math.max(this.save.ajustes.qualidade, this.quedaQ || 0); this.lentidao = this.fps < D.baixarSeFpsAbaixo ? Math.max(0, this.lentidao) + dt : Math.min(0, this.lentidao) - dt;
+    if (this.lentidao > 4 && q < 2) { this.quedaQ = q + 1; this.lentidao = 0; this.quedas = (this.quedas || 0) + 1; this.aplicarAjustes(); } else if (this.lentidao < -45 && this.quedaQ > this.save.ajustes.qualidade && this.quedas < 3) { this.quedaQ--; this.lentidao = 0; this.aplicarAjustes(); }
+  }
 }
 
 /* =====================================================================
@@ -2038,14 +2136,14 @@ async function iniciar() {
   document.title = CONFIG.nomes.jogo; $('nome').textContent = CONFIG.nomes.jogo; $('historia').textContent = `Um carpinteiro desce ao submundo grego para buscar a filha, ${CONFIG.nomes.filha}. Lute de corpo inteiro: golpeie, bloqueie, agache, pule e saia de lado.`;
   $('creditos').innerHTML = R.CREDITOS.map(([, papel, nome, autor, url]) => `<p><b>${papel}:</b> <a href="${url}" target="_blank" rel="noopener">${nome}</a>, de ${autor}</p>`).join('') + '<p>As luvas e a espada do jogador também vêm do Skeleton Lord. Os seis são do Sketchfab, licença <a href="https://creativecommons.org/licenses/by/4.0/deed.pt-br" target="_blank" rel="noopener">CC BY 4.0</a>. Foram reduzidos, recoloridos e receberam esqueleto, armas e animações novas para este jogo. O Arremessador foi gerado no Tripo.</p>';
   P.texturaDetalhe.value = null; R.usarRelogio(P.relogio); if (new URLSearchParams(location.search).get('antigos') !== '1') try { { await R.carregar((k) => { $('carregando').textContent = `Chamando os mortos… ${Math.round(k * 100)}%`; }); P.texturaDetalhe.value = R.pedra.value; } } catch (e) { console.warn('Modelos realistas não carregaram, usando os antigos:', e); }
-  await new Promise((f) => setTimeout(f, 30)); jogo = new Jogo(); if (R.pronto) R.subirTexturas(jogo.render); jogo.mundo.definirAzul(jogo.save.perm.atosVencidos > 0 ? 1 : 0, true); $('carregando').hidden = true; $('botoes').hidden = false; let vr = false; try { vr = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch { /* sem WebXR */ }
+  const dadosArena = await Cais.carregarArena((k) => { $('carregando').textContent = `Enchendo o rio… ${Math.round(k * 100)}%`; }); await new Promise((f) => setTimeout(f, 30)); ampliarSom(Som); jogo = new Jogo(dadosArena); if (R.pronto) R.subirTexturas(jogo.render); jogo.mundo.definirAzul(jogo.save.perm.atosVencidos > 0 ? 1 : 0, true); $('carregando').hidden = true; $('botoes').hidden = false; let vr = false; try { vr = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch { /* sem WebXR */ }
   $('vr').disabled = !vr; $('vr').textContent = vr ? 'Entrar em VR' : 'VR indisponível aqui'; if (!vr) avisar(isSecureContext ? 'Abra este endereço no navegador do Quest 2 para jogar em VR. No PC, use o modo de teste.' : 'O VR só funciona em endereço https.');
   $('vr').onclick = async () => { try { avisar(''); await jogo.entrarVR(); } catch (e) { avisar(`Não consegui entrar em VR: ${e.message}`, true); } };
   $('pc').onclick = () => { jogo.jogarNoPC(); const r = jogo.render.domElement.requestPointerLock?.(); if (r && r.catch) r.catch(() => {}); };
   $('exportar').onclick = () => { $('texto').value = jogo.cofre.exportar(); $('texto').select(); avisar('Copie o texto e guarde. Ele é o seu save.'); };
   $('importar').onclick = () => { try { jogo.save = jogo.cofre.importar($('texto').value); if (jogo.save.altura) jogo.jogador.body.alturaMedida = jogo.save.altura; jogo.aplicarAjustes(); avisar('Save importado.'); } catch (e) { avisar(e.message, true); } };
   let certeza = false; $('apagar').onclick = () => { if (!certeza) { certeza = true; $('apagar').textContent = 'Clique de novo para apagar tudo'; setTimeout(() => { certeza = false; $('apagar').textContent = 'Apagar save'; }, 4000); return; } jogo.cofre.apagar(); jogo.save = jogo.cofre.estado; jogo.aplicarAjustes(); avisar('Save apagado.'); };
-  montarPainel(); if (jogo.debug) window.cincoRios = { jogo, CONFIG, THREE, P, R, calcularDano, golpeVale, calcularMods, danoRecebido, precoFinal, Torcida, Especial, Cofre, Diretor, BodyInput, Historico, descidaNova, estadoNovo, varrerCapsula };
+  jogo.som.carregarTema(['./tema-base.ogg?v=1', './tema-furia.ogg?v=1']).catch((e) => console.info('Sem trilha:', e.message)); jogo.palco(true); jogo.arsenal.visivel = true; jogo.duelo.vitrine.mostrar(true); montarPainel(); if (jogo.debug) window.cincoRios = { jogo, CONFIG, THREE, P, R, calcularDano, golpeVale, calcularMods, danoRecebido, precoFinal, Torcida, Especial, Cofre, Diretor, BodyInput, Historico, descidaNova, estadoNovo, varrerCapsula };
 }
 // vida, dracmas e torcida na tela do PC (em VR isso fica no pulso), e os números do modo de teste
 function montarPainel() {
