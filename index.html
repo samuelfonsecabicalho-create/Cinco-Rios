@@ -29,7 +29,7 @@
 <div id="palco"></div>
 <main>
   <h1 id="nome">Cinco Rios</h1>
-  <p id="versao">Versão 6: magias, sombras e colossos</p>
+  <p id="versao">Versão 6.1: chefe mais rápido, na velocidade que você escolher</p>
   <p id="historia"></p>
   <ul>
     <li><b>Libere o espaço.</b> Você precisa de 2 x 2 m livres, sem móveis, bichos ou crianças por perto.</li>
@@ -38,6 +38,7 @@
   </ul>
   <details open><summary>Como lutar</summary>
     <p><b>Uma lâmina em cada mão.</b> Risco laranja: ponha uma lâmina nessa linha. X branco: cruze as duas. Azul: agache. Amarelo: pule. Rosa: saia de lado.</p>
+    <p><b>Velocidade do chefe.</b> Ao escolher a luta, toque na placa “Chefe 1,5x” para mudar: 1x, 1,5x, 2x ou 3x. Ela também aparece no fim da luta e nos ajustes da pausa.</p>
     <p><b>Suas magias.</b> Segure o botão B do controle direito e mova essa mão. Empurre: um selo prende o chefe. Erga: três sombras lutam com você. Baixe: você vira névoa e o próximo golpe pega em cheio. As três pedras na guarda da lâmina mostram quantas magias você tem. Bater, aparar e desviar enchem as pedras.</p>
     <p><b>Magias dele.</b> Círculo de raios no chão: erga uma lâmina e pegue o raio. Serpente: corte a cabeça. Colosso: saia da linha ou arremesse uma lâmina no chefe.</p>
     <p><b>Arremesse.</b> Segure o gatilho, balance o braço e solte. A lâmina crava nele. Aperte o gatilho de novo e ela volta para a mão. O impulso fica no botão A ou X.</p>
@@ -59,7 +60,7 @@
 import * as THREE from 'three';
 import * as P from './personagens.js?v=4'; // mude o número ao trocar o arquivo, para o navegador não usar o antigo
 import * as R from './realistas.js?v=8'; // personagens realistas (arquivos modelo-*.glb) e a animação deles
-import * as Cais from './duelo.js?v=7'; // o duelo no Cais do Crepúsculo: arena, chefes, espada e efeitos novos
+import * as Cais from './duelo.js?v=8'; // o duelo no Cais do Crepúsculo: arena, chefes, espada e efeitos novos
 import { ampliarSom } from './som-duelo.js?v=7';
 
 /* =====================================================================
@@ -348,7 +349,7 @@ function estadoNovo() {
     versao: CONFIG.save.versao,
     altura: null,
     prologoFeito: false,
-    ajustes: { velocidade: 1.2, vinheta: CONFIG.movimento.vinheta, vMin: CONFIG.golpe.vMin, intensidade: 1, semPulo: false, avanco: true, giroEmPassos: false, canhoto: false, angulo: CONFIG.armas.angulo, volume: 0.8, qualidade: 0 },
+    ajustes: { velocidade: 1.2, vinheta: CONFIG.movimento.vinheta, vMin: CONFIG.golpe.vMin, intensidade: 1, ritmo: 1, semPulo: false, avanco: true, giroEmPassos: false, canhoto: false, angulo: CONFIG.armas.angulo, volume: 0.8, qualidade: 0 },
     // fica para sempre
     perm: { dracmas: 0, espada: false, escudo: false, armadura: false, duplo: false, vento: false, atosVencidos: 0, descidas: 0, viuQuebra: false, viuLinha: false, viuAvanco: false },
     descida: null,
@@ -392,7 +393,7 @@ class Cofre {
       if (!['portao', 'horda', 'pausa', 'chefe'].includes(d.fase)) d.fase = 'portao'; if (d.portao && !CONFIG.portoes[d.portao]) d.portao = null;
       e.descida = d;
     }
-    e.ajustes.intensidade = limitar(Math.round(e.ajustes.intensidade), 0, 2); e.perm.dracmas = Math.max(0, Math.round(e.perm.dracmas) || 0);
+    e.ajustes.intensidade = limitar(Math.round(e.ajustes.intensidade), 0, 2); e.ajustes.ritmo = limitar(Math.round(Number.isFinite(e.ajustes.ritmo) ? e.ajustes.ritmo : 1), 0, Cais.RITMOS.length - 1); e.perm.dracmas = Math.max(0, Math.round(e.perm.dracmas) || 0);
     return e;
   }
   carregar() {
@@ -1574,7 +1575,7 @@ class Interface {
     const aj = this.jogo.save.ajustes, M = CONFIG.movimento, sim = (v) => (v ? 'sim' : 'não'), num = (k, min, max, passo, txt) => ({ texto: () => txt(aj[k]), mudar: (s) => { aj[k] = Math.round(limitar(aj[k] + s * passo, min, max) * 100) / 100; } }), liga = (k) => ({ texto: () => sim(aj[k]), mudar: () => { aj[k] = !aj[k]; } });
     return [
       ['Velocidade ao andar', num('velocidade', 0.4, M.velocidade, 0.1, (v) => `${virgula(v)} m/s`)], ['Escurecer bordas', num('vinheta', 0, 1, 0.1, (v) => `${Math.round(v * 100)}%`)], ['Força mínima do golpe', num('vMin', 1, 4, 0.1, (v) => `${virgula(v)} m/s`)],
-      ['Intensidade', { texto: () => CONFIG.intensidade[aj.intensidade].nome, mudar: (s) => { aj.intensidade = limitar(aj.intensidade + s, 0, 2); } }], ['Modo sem pulo', liga('semPulo')], ['Avanço no gatilho', liga('avanco')], ['Giro em passos de 45°', liga('giroEmPassos')], ['Canhoto', liga('canhoto')],
+      ['Intensidade', { texto: () => CONFIG.intensidade[aj.intensidade].nome, mudar: (s) => { aj.intensidade = limitar(aj.intensidade + s, 0, 2); } }], ['Velocidade do chefe', { texto: () => Cais.RITMOS[aj.ritmo].nome, mudar: (s) => { aj.ritmo = limitar(aj.ritmo + s, 0, Cais.RITMOS.length - 1); } }], ['Modo sem pulo', liga('semPulo')], ['Avanço no gatilho', liga('avanco')], ['Giro em passos de 45°', liga('giroEmPassos')], ['Canhoto', liga('canhoto')],
       ['Ângulo da arma', num('angulo', -20, 60, 5, (v) => `${v}°`)], ['Volume', num('volume', 0, 1, 0.1, (v) => `${Math.round(v * 100)}%`)], ['Qualidade', { texto: () => ['Alta', 'Média', 'Leve'][aj.qualidade], mudar: (s) => { aj.qualidade = limitar(aj.qualidade + s, 0, 2); } }],
     ];
   }
@@ -1779,7 +1780,7 @@ class MenuDoCais {
   #mais() { const J = this.jogo; this.#fila([['Medir altura', J.save.altura ? `Agora: ${virgula(J.save.altura, 2)} m até os olhos` : '', () => this.#medir(() => this.#principal())], ['Campanha', 'Versão 3: prólogo e ato 1', () => J.irPara('campanha')], ['Voltar', '', () => this.#principal()]]); }
   #ajustes() { const J = this.jogo; J.ui.limpar(true); J.ui.abrirAjustes(FRENTE); J.ui.placa(J.ui.medias, 78, 0.92, 0.72, FRENTE, [{ t: 'Pronto', m: 0.06, peso: 700 }], { aoBater: () => { J.som.toque(null); this.#principal(); } }); }
   #intensidade(k) {
-    const J = this.jogo, aj = J.save.ajustes, tx = ['Avisos longos', 'O equilíbrio do jogo', 'Avisos curtos']; this.#fila(CONFIG.intensidade.map((n, i) => [n.nome, tx[i], () => { aj.intensidade = i; J.cofre.salvar(); J.irPara('duelo', { chefe: k }); }])); J.ui.anunciar(Cais.DUELO.chefes[k].nome, 'Escolha a intensidade', 30, COR.osso, 2.6, 1.12);
+    const J = this.jogo, aj = J.save.ajustes, tx = ['Avisos longos', 'O equilíbrio do jogo', 'Avisos curtos']; this.#fila(CONFIG.intensidade.map((n, i) => [n.nome, tx[i], () => { aj.intensidade = i; J.cofre.salvar(); J.irPara('duelo', { chefe: k }); }])); const rapido = () => [{ t: `Chefe ${Cais.RITMOS[aj.ritmo].nome}`, m: 0.052, peso: 700, folga: 0.008, cor: COR.ouro }, { t: 'Toque para mudar a velocidade', m: 0.030, cor: COR.cinza }]; J.ui.placa(J.ui.medias, 0, 0.98, 0.39, FRENTE, rapido(), { atraso: 0.2, aoBater: (p) => { aj.ritmo = (aj.ritmo + 1) % Cais.RITMOS.length; J.cofre.salvar(); J.som.toque(p.c); p.texto.escrever(rapido()); } }); J.ui.anunciar(Cais.DUELO.chefes[k].nome, 'Escolha a intensidade', 30, COR.osso, 2.6, 1.12);
     const linhas = () => [{ t: 'Modo sem pulo', m: 0.045, peso: 700 }, { t: aj.semPulo ? 'Ligado: passo para trás' : 'Desligado: pular', m: 0.034, cor: COR.cinza }]; J.ui.placa(J.ui.medias, 62, 0.95, 0.70, FRENTE, linhas(), { aoBater: (p) => { aj.semPulo = !aj.semPulo; J.cofre.salvar(); J.som.toque(p.c); p.texto.escrever(linhas()); } }); J.ui.placa(J.ui.medias, -62, 0.95, 0.70, FRENTE, [{ t: 'Voltar', m: 0.05, peso: 700 }], { aoBater: () => { J.ui.faixaT = 0.01; J.som.toque(null); this.#principal(); } });
   }
   atualizar(dt, dtI) {
@@ -2090,7 +2091,7 @@ class Jogo {
   #premioDeAparar() { if (this.mods.orgulho) this.triploAte = this.agora + this.mods.orgulho.tempo; if (this.save.perm.vento) this.corteAte = this.agora + CONFIG.armas.corteDeVento.janela; }
   #escapou(res, perfeita) { const n = { agachou: 'agachar', pulou: 'pular', esquivou: 'esquivar' }[res]; if (res === 'esquivou') this.contar('esquivou'); this.acao(n); this.som.esquiva(perfeita); if (perfeita && this.nomeDoModo === 'duelo') this.modo.perfeito(); if (perfeita && this.mods.pressa) { for (const e of this.diretor.todos) if (e.vivo) e.congelar(this.mods.pressa.lento, this.mods.pressa.tempo, false); if (this.caronte.vivo) { this.caronte.lentoF = this.mods.pressa.lento; this.caronte.lento = this.mods.pressa.tempo; } } }
   ferir(dano, a, bloqueado) {
-    const j = this.jogador; if (this.nomeDoModo === 'duelo' && this.modo.oculto) return; if (this.nomeDoModo === 'duelo' && this.save.ajustes.intensidade !== 1) dano *= this.save.ajustes.intensidade ? 1.15 : 0.72; if (dano < 0.5 || this.semDano) return; if (this.agora - j.ultimoDano < CONFIG.defesa.respiroAposDano || this.caindo) return; j.ultimoDano = this.agora; if (this.registro) this.registro.danos.push({ tipo: a.tipo, dano, aviso: a.real, fora: a.fora, bloqueado });
+    const j = this.jogador; if (this.nomeDoModo === 'duelo' && this.modo.oculto) return; if (this.nomeDoModo === 'duelo' && this.save.ajustes.intensidade !== 1) dano *= this.save.ajustes.intensidade ? 1.15 : 0.72; if (this.nomeDoModo === 'duelo') dano *= (Cais.RITMOS[this.save.ajustes.ritmo] || Cais.RITMOS[0]).d; if (dano < 0.5 || this.semDano) return; if (this.agora - j.ultimoDano < CONFIG.defesa.respiroAposDano || this.caindo) return; j.ultimoDano = this.agora; if (this.registro) this.registro.danos.push({ tipo: a.tipo, dano, aviso: a.real, fora: a.fora, bloqueado });
     if (this.nomeDoModo === 'duelo' && !bloqueado) this.duelo.combo.apanhou(); j.sangraCor = bloqueado ? 0.45 : 1; this.som.dor(); if (!bloqueado) { this.vibrar(0, 0.9, 180); this.vibrar(1, 0.9, 180); } const p = this.save.perm; if (this.mods.custoPorGolpe) p.dracmas = Math.max(0, p.dracmas - this.mods.custoPorGolpe); if (this.invencivel) return;
     j.vida = Math.max(0, j.vida - dano); if (j.vida <= 0) { if (this.modo && this.modo.aoCair) this.modo.aoCair(); else this.#cair(); }
   }
