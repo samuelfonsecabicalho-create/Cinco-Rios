@@ -2,6 +2,7 @@
 // A luz da lua, do céu e do fogo foi calculada no Blender e gravada nas texturas; aqui o headset só mostra o resultado.
 // Vivos de verdade: a água (relevo, ondas, reflexo, fundo), o fogo, os cristais, a névoa e a poeira. Distâncias em metros.
 import * as THREE from 'three';
+import { LuzMagica, LUZ_GLSL } from './magia.js?v=1';
 
 const PASTA = './arena-', VS = 'v=4', V3 = THREE.Vector3, TAU = Math.PI * 2;
 export const LUA = new V3(Math.sin(0.0698) * Math.cos(0.2356), Math.sin(0.2356), -Math.cos(0.0698) * Math.cos(0.2356)); // direção da lua: 4 graus à direita, 13,5 de altura
@@ -22,9 +23,9 @@ export async function carregarArena(aoAvancar = () => {}) {
 
 const GLSL = `
   vec3 lin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
-  uniform float uFase, uRaio; uniform vec3 uTomF;
+  uniform float uFase, uRaio, uNoite; uniform vec3 uTomF; ${LUZ_GLSL}
   // a segunda metade da luta: o céu fecha em vinho e a lua fica vermelha
-  vec3 clima(vec3 c) { float l = dot(c, vec3(0.32, 0.52, 0.16)); float k = l * l * 1.15 + l * 0.30; vec3 f = uTomF * (k * 1.12 + l * 0.09) + vec3(l * 0.035, l * 0.012, l * 0.07); return mix(c, f, uFase * 0.88) + uRaio * vec3(0.55, 0.5, 0.75) * (0.12 + l); }
+  vec3 clima(vec3 c) { float l = dot(c, vec3(0.32, 0.52, 0.16)); float k = l * l * 1.15 + l * 0.30; vec3 f = uTomF * (k * 1.12 + l * 0.09) + vec3(l * 0.035, l * 0.012, l * 0.07); c = mix(c, f, uFase * 0.80); float g = dot(c, vec3(0.3, 0.5, 0.2)); c = mix(c, g * vec3(0.72, 0.90, 1.26), uNoite * mix(0.80, 0.50, uFase)) * (1.0 - 0.68 * uNoite); return c + uRaio * vec3(0.50, 0.58, 0.84) * (mix(0.12, 0.035, uNoite) + l * mix(1.0, 1.35, uNoite)); }
   float pontilho(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))) - 0.5; }
   vec3 fechar(vec3 c) { return max(c, vec3(0.0)); }
 `;
@@ -32,7 +33,7 @@ const GLSL = `
 export class Arena {
   constructor(render, dados, relogio) {
     this.render = render; this.grupo = new THREE.Group(); this.grupo.name = 'cais'; this.raio = 6.2 * TAM; const { imagens: I, bin, ini } = dados, cab = { ...dados.cab, fogo: dados.cab.fogo.map((p) => [p[0] * TAM, p[1] * TAM, p[2] * TAM]), cristais: dados.cab.cristais.map((p) => [p[0] * TAM, p[1] * TAM, p[2] * TAM, p[3] * TAM]) }; this.cab = cab;
-    this.u = { uT: relogio, uFase: { value: 0 }, uRaio: { value: 0 }, uTomF: { value: new THREE.Color(1.0, 0.13, 0.20) }, uOlho: { value: new V3(0, 1.6, 0) }, uLua: { value: LUA }, uFogo: { value: new THREE.Color(1.0, 0.46, 0.13) }, uGelo: { value: new THREE.Color(0.1, 0.72, 1.0) }, uTreme: { value: 1 }, uPulso: { value: 1 } };
+    this.u = { uT: relogio, uFase: { value: 0 }, uRaio: { value: 0 }, uTomF: { value: new THREE.Color(1.0, 0.13, 0.20) }, uOlho: { value: new V3(0, 1.6, 0) }, uLua: { value: LUA }, uFogo: { value: new THREE.Color(1.0, 0.46, 0.13) }, uGelo: { value: new THREE.Color(0.1, 0.72, 1.0) }, uTreme: { value: 1 }, uPulso: { value: 1 }, uEscuro: { value: 0 }, uNeb: { value: 0 }, uNoite: { value: 0 } }; this.magia = new LuzMagica(); Object.assign(this.u, this.magia.u); this.escuro = 0; this.noite = 0;
     this.ondasTex = textura(I.ondas, { repete: true }); this.ceuTex = textura(I.ceu, { aniso: 2 }); this.ceuTex.wrapS = THREE.RepeatWrapping;
     this.#ceu(); this.pedras = []; for (const p of cab.partes) if (p.nome !== 'cristais') this.#pedra(p, bin, ini, this.#juntar(I[p.nome], I[`${p.nome}-luz`], 4)); else this.#cristais(p, bin, ini);
     this.#espelhar(); this.#agua(this.#juntar(I.piso, I['piso-luz'], 8)); this.#fogo(); this.#brilhos(); this.#nevoa(); this.#poeira(); this.#coroas(); this.t = 0; this.fase = 0; this.faseAlvo = 0; this.proxRaio = 9;
@@ -51,7 +52,7 @@ export class Arena {
     const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: { ...this.u, uCeu: { value: this.ceuTex }, uOndas: { value: this.ondasTex } }, vertexShader: 'varying vec2 v; varying vec3 d; void main() { d = position; v = uv; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }',
       fragmentShader: `varying vec2 v; varying vec3 d; uniform sampler2D uCeu, uOndas; uniform vec3 uLua; uniform float uT; ${GLSL}
         void main() { vec3 n = normalize(d); vec2 q = v; float m = max(0.0, dot(n, uLua)); q.x += (texture2D(uOndas, vec2(v.x * 5.0 + uT * 0.004, v.y * 2.0)).r - 0.5) * 0.0011 * smoothstep(0.990, 0.970, m); vec3 c = lin(texture2D(uCeu, q).rgb); c += vec3(1.0, 0.62, 0.5) * (pow(m, 900.0) * 0.10 + pow(m, 60.0) * 0.07);
-          float dl = smoothstep(0.99235, 0.99285, m), lc = dot(c, vec3(0.33)); c = clima(c); c = mix(c, uTomF * (0.30 + 1.35 * lc * lc) + vec3(0.26, 0.12, 0.12) * lc * lc, dl * uFase * 0.9); c += uRaio * vec3(0.7, 0.6, 1.0) * smoothstep(0.75, 1.0, dot(n, normalize(vec3(-0.6, 0.35, -0.7)))) * 0.8; gl_FragColor = vec4(fechar(c), 0.0);
+          float dl = smoothstep(0.99235, 0.99285, m), lc = dot(c, vec3(0.33)), fr = uNoite * (1.0 - uFase); c = clima(c); c = mix(c, vec3(0.92, 0.97, 1.08) * (0.14 + 0.74 * lc * lc + 0.20 * lc), dl * fr * 0.92); c += vec3(0.50, 0.66, 1.0) * (pow(m, 420.0) * 0.16 + pow(m, 50.0) * 0.07) * fr; c = mix(c, uTomF * (0.30 + 1.35 * lc * lc) + vec3(0.26, 0.12, 0.12) * lc * lc, dl * uFase * 0.9); c += uRaio * vec3(0.7, 0.6, 1.0) * smoothstep(0.75, 1.0, dot(n, normalize(vec3(-0.6, 0.35, -0.7)))) * (0.8 - 0.35 * uNoite); gl_FragColor = vec4(fechar(c), 0.0);
           #include <colorspace_fragment>
           gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
         }` });
@@ -71,7 +72,7 @@ export class Arena {
         void main() { vec4 t = texture2D(uTex, v); vec3 c = max(lin(t.rgb), vec3(0.034, 0.021, 0.046)); float l = t.a * t.a; vec3 q = mix(uFogo * uTreme, uGelo * uPulso, vT);
           // luz que a água devolve, dançando na pedra perto dela
           float b = exp(-max(vP.y, 0.0) * 0.75); vec2 s = vec2(vP.x + vP.z * 0.7, vP.y * 1.2 + vP.z * 0.4) * 0.26; float a1 = texture2D(uOndas, s + uT * vec2(0.013, 0.021)).b * texture2D(uOndas, s * 1.27 - uT * vec2(0.017, 0.009)).b;
-          float mol = exp(-max(vP.y, 0.0) * 3.2); c = c * (1.0 + 1.7 * mol) + vec3(0.078, 0.047, 0.102) * mol * (0.55 + 0.9 * b); c = clima(c) + q * l * (1.05 + 0.5 * mol); c = mix(c, clima(vec3(0.018, 0.028, 0.065)), smoothstep(0.02, -0.30, vP.y)); c += (c * 1.8 + vec3(0.03, 0.02, 0.035)) * a1 * b * 2.0; vec3 h = mix(vec3(0.62, 0.17, 0.33), vec3(0.17, 0.09, 0.32), smoothstep(-0.2, 0.9, -vP.y * 0.0 + 1.0 - (dot(normalize(vP.xz), normalize(uLua.xz)) * 0.5 + 0.5))); c = mix(c, clima(h), vN);
+          float mol = exp(-max(vP.y, 0.0) * 3.2); c = c * (1.0 + 1.7 * mol) + vec3(0.078, 0.047, 0.102) * mol * (0.55 + 0.9 * b); c = clima(c) + q * l * (1.05 + 0.5 * mol); c = mix(c, clima(vec3(0.018, 0.028, 0.065)), smoothstep(0.02, -0.30, vP.y)); c += (c * 1.8 + vec3(0.03, 0.02, 0.035)) * a1 * b * 2.0; c += luzMagica(vP) * (lin(t.rgb) * 1.3 + 0.045); vec3 h = mix(vec3(0.62, 0.17, 0.33), vec3(0.17, 0.09, 0.32), smoothstep(-0.2, 0.9, -vP.y * 0.0 + 1.0 - (dot(normalize(vP.xz), normalize(uLua.xz)) * 0.5 + 0.5))); c = mix(c, clima(h), vN);
           gl_FragColor = vec4(fechar(c), 1.0);
           #include <colorspace_fragment>
           gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
@@ -101,7 +102,7 @@ export class Arena {
     this.ondas = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -99, 0)); this.iOnda = 0; this.luzes = [0, 1].map(() => ({ p: new THREE.Vector4(0, -9, 0, 0), c: new THREE.Color(0, 0, 0) }));
     const uni = { ...this.u, uCubo: { value: this.cubo }, uCeu: { value: this.ceuTex }, uPiso: { value: piso }, uOndas: { value: this.ondasTex }, uOnda: { value: this.ondas }, uLeve: { value: 0 }, uSombra: { value: new THREE.Vector4(0, 0, 0.5, 0) }, uPe: { value: new THREE.Vector4(0, 0, 0.3, 0.6) }, uLz: { value: this.luzes.map((l) => l.p) }, uLc: { value: this.luzes.map((l) => l.c) } }; this.uAgua = uni;
     const vs = 'varying vec3 vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
-    const fs = (perto) => `varying vec3 vP; uniform samplerCube uCubo; uniform sampler2D uPiso, uOndas, uCeu; uniform vec3 uLua, uFogo; uniform vec4 uOnda[8], uSombra, uPe, uLz[2]; uniform vec3 uLc[2]; uniform float uT, uLeve; ${GLSL}
+    const fs = (perto) => `varying vec3 vP; uniform samplerCube uCubo; uniform sampler2D uPiso, uOndas, uCeu; uniform vec3 uLua, uFogo; uniform vec4 uOnda[8], uSombra, uPe, uLz[2]; uniform vec3 uLc[2]; uniform float uT, uLeve, uEscuro; ${GLSL}
       vec3 ceuDe(vec3 d) { float az = atan(d.x, -d.z) / 6.2831853 + 0.5, el = asin(clamp(d.y / length(d), 0.004, 1.0)) * 57.29578; return lin(textureLod(uCeu, vec2(az, (96.2 - el) / 97.2), 2.0).rgb); }
       void main() {
         vec2 p = vP.xz; vec3 v = cameraPosition - vP; float dist = length(v); v /= dist; float r = length(p) / ${TAM.toFixed(2)};
@@ -110,15 +111,16 @@ export class Arena {
         vec3 n = normalize(vec3(-s.x, 1.0, -s.y)); float nv = max(0.0, dot(n, v)), F = 0.045 + 0.955 * pow(1.0 - nv, 4.0); F = clamp(F * 1.15 + 0.05, 0.0, 1.0);
         // o reflexo é uma foto redonda do lugar: corrige pela distância de quem está em volta
         vec3 q = reflect(-v, n); q.y = abs(q.y) + 0.004; vec2 qd = normalize(q.xz); float R = mix(11.0, 26.0, smoothstep(0.62, 0.95, -qd.y)) * ${TAM.toFixed(2)}; float pb = dot(p, qd), k = -pb + sqrt(max(0.0, pb * pb - dot(p, p) + R * R)); float hz = length(q.xz); vec3 hit = vec3(p.x, 0.0, p.y) + q * (k / max(hz, 0.05)); vec3 refl = textureCube(uCubo, hit).rgb; ${perto ? '' : 'refl = mix(ceuDe(q), refl, max(smoothstep(0.62, 0.95, -qd.y), 1.0 - smoothstep(9.0, 11.5, r)));'} refl = clima(refl);
-        float lua = max(0.0, dot(q, uLua)); vec3 br = mix(vec3(1.0, 0.74, 0.55), uTomF * 0.85 + 0.15, uFase) * (pow(lua, 700.0) * 3.2 + pow(lua, 90.0) * 0.42 + pow(lua, 14.0) * 0.07);
+        float lua = max(0.0, dot(q, uLua)); vec3 br = mix(mix(vec3(1.0, 0.74, 0.55), vec3(0.72, 0.86, 1.12), uNoite * 0.85), uTomF * 0.85 + 0.15, uFase) * (pow(lua, 700.0) * 3.2 + pow(lua, 90.0) * 0.42 + pow(lua, 14.0) * 0.07);
         ${perto ? `vec2 f = p + s * 0.24 - v.xz / max(v.y, 0.25) * 0.05; vec4 t = texture2D(uPiso, f / ${(12.8 * TAM).toFixed(3)} + 0.5); vec3 fundo = lin(t.rgb); vec2 cq = f * 0.30; float ca = texture2D(uOndas, cq + uT * vec2(0.017, 0.011) + s * 0.3).b * texture2D(uOndas, cq * 1.31 - uT * vec2(0.013, 0.019)).b;
         fundo = clima(fundo * 0.50); fundo += (fundo * 3.4 + vec3(0.02, 0.05, 0.06)) * ca * 2.0; fundo += t.a * t.a * mix(vec3(1.0, 0.55, 0.16), uTomF, uFase) * (0.10 + 0.10 * sin(uT * 1.3 + r * 1.7) + 0.35 * uFase + uRaio * 0.4);
         fundo *= mix(vec3(1.0), vec3(0.42, 0.72, 0.86), 0.55); float som = uSombra.w * (1.0 - smoothstep(0.15, 1.0, length((p - uSombra.xy) / uSombra.z))); som = max(som, uPe.w * (1.0 - smoothstep(0.1, 1.0, length((p - uPe.xy) / uPe.z)))); fundo *= 1.0 - 0.75 * som; refl *= 1.0 - 0.35 * som;
         float raso = 1.0 - smoothstep(5.6, 7.3, r); fundo = mix(clima(vec3(0.018, 0.030, 0.075)), fundo, raso);` : 'vec3 fundo = clima(vec3(0.018, 0.030, 0.075));'}
-        vec3 c = mix(fundo, refl, F) + br * (0.35 + 0.65 * F);
+        vec3 c = mix(fundo, refl, F) + br * (0.35 + 0.65 * F) * (1.0 - 0.30 * uNoite);
         ${perto ? `c += (refl * 0.9 + vec3(0.25, 0.2, 0.3)) * min(cr, 0.8) * 0.55; if (uLeve < 1.5) for (int i = 0; i < 2; i++) { vec3 d = uLz[i].xyz - vP; float d2 = dot(d, d); vec3 h = normalize(d); float g = pow(max(0.0, dot(q, h)), 18.0); c += uLc[i] * (uLz[i].w / (0.35 + d2 * 1.6)) * (0.16 + 1.7 * g); }
+        { vec3 lm = vec3(0.0); for (int i = 0; i < 2; i++) { vec3 d = uMag[i].xyz - vP; lm += uMagC[i] / (1.0 + dot(d, d) * uMag[i].w) * (0.10 + 0.9 * pow(max(0.0, dot(q, normalize(d))), 9.0)); } c += lm * (0.55 + 0.45 * (lin(t.rgb) * 6.0)); }
         float esp = smoothstep(7.25, 7.62, r + b.x * 0.35) * smoothstep(0.42, 0.75, texture2D(uOndas, p * 0.7 + uT * 0.012).b + 0.35 * smoothstep(7.4, 7.7, r)); c += esp * vec3(0.32, 0.22, 0.32);` : `float nev = 1.0 - exp(-max(0.0, dist - 9.0) * 0.020); vec3 hh = ceuDe(vec3(-v.x, 0.006, -v.z)); c = mix(c, clima(hh), nev);`}
-        gl_FragColor = vec4(fechar(c), 1.0);
+        c *= 1.0 - 0.70 * uEscuro; gl_FragColor = vec4(fechar(c), 1.0);
         #include <colorspace_fragment>
           gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
       }`;
@@ -184,11 +186,15 @@ export class Arena {
   // 0 alta; 1 média: sem névoa nem halo da lua; 2 leve: também sem ondas, luzes na água e poeira
   mudarQualidade(q) { this.qualidade = q; this.nevoa.visible = q < 1; this.halos.geometry.instanceCount = q < 1 ? this.nHalo : this.nHalo - 1; this.poeira.visible = q < 2; this.uAgua.uLeve.value = q; }
   mudarFase(v, ja = false) { this.faseAlvo = v; if (ja) { this.fase = v; this.u.uFase.value = v; } }
+  // apaga o lugar aos poucos (névoa de Caronte). esconder: com a névoa fechada nada de longe aparece, então nem desenha
+  escurecer(v) { this.escuro = v; }
+  anoitecer(v, ja = false) { this.noite = v; if (ja) this.velNoite = 0.5; if (ja) this.u.uNoite.value = v; }
+  esconder(v) { if (!!v === !!this.oculto) return; if (v) { this.oculto = this.grupo.children.filter((o) => o !== this.agua[0] && o.visible && !this.coroas.some((c) => c.o === o)); for (const o of this.oculto) o.visible = false; } else { for (const o of this.oculto) o.visible = true; this.oculto = null; } }
   relampago(f = 1) { this.u.uRaio.value = Math.max(this.u.uRaio.value, f); }
   // dt do jogo (fica lento junto com a câmera lenta); olho = cabeça do jogador
   atualizar(dt, dtReal, olho) {
-    const u = this.u, t = (this.t += dt); u.uOlho.value.copy(olho); this.ceu.position.set(olho.x, 0, olho.z); this.fase += Math.max(-dtReal * 0.6, Math.min(dtReal * 0.6, this.faseAlvo - this.fase)); u.uFase.value = this.fase * this.fase * (3 - 2 * this.fase);
-    u.uTreme.value = 1 + 0.10 * Math.sin(t * 9.1) + 0.07 * Math.sin(t * 14.7 + 1) + 0.05 * Math.sin(t * 23.3 + 2); u.uPulso.value = 0.85 + 0.25 * Math.sin(t * 1.1); u.uFogo.value.setRGB(1, 0.46, 0.13).lerp(u.uTomF.value, this.fase); u.uRaio.value *= Math.exp(-dtReal * 7); if (u.uRaio.value < 0.004) u.uRaio.value = 0;
+    const u = this.u, t = (this.t += dt); u.uOlho.value.copy(olho); this.ceu.position.set(olho.x, 0, olho.z); this.fase += Math.max(-dtReal * 0.6, Math.min(dtReal * 0.6, this.faseAlvo - this.fase)); u.uFase.value = this.fase * this.fase * (3 - 2 * this.fase); this.magia.atualizar(dtReal); u.uNoite.value += Math.max(-dtReal * (this.velNoite || 0.5), Math.min(dtReal * (this.velNoite || 0.5), this.noite - u.uNoite.value)); u.uEscuro.value += Math.max(-dtReal * 1.6, Math.min(dtReal * 1.1, this.escuro - u.uEscuro.value));
+    u.uTreme.value = 1 + 0.10 * Math.sin(t * 9.1) + 0.07 * Math.sin(t * 14.7 + 1) + 0.05 * Math.sin(t * 23.3 + 2); u.uPulso.value = 0.85 + 0.25 * Math.sin(t * 1.1); u.uFogo.value.setRGB(1, 0.46, 0.13).lerp(u.uTomF.value, this.fase); u.uRaio.value *= Math.exp(-dtReal * (7 + 3 * u.uNoite.value)); if (u.uRaio.value < 0.004) u.uRaio.value = 0;
     const n = this.cab.fogo.length; for (let i = 0; i < this.nHalo - 1; i++) this.haloCor[i * 4 + 3] = this.haloBase[i * 4 + 3] * (i < n ? 0.9 + 0.35 * (u.uTreme.value - 1) * 3 + 0.05 * Math.sin(t * 11 + i * 2) : u.uPulso.value); this.haloAt.needsUpdate = true;
     for (const c of this.coroas) if (c.o.visible) { c.t += dt; const k = c.t / c.dur; if (k >= 1) c.o.visible = false; else c.m.uniforms.uK.value = k; }
   }

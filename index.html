@@ -29,19 +29,28 @@
 <div id="palco"></div>
 <main>
   <h1 id="nome">Cinco Rios</h1>
-  <p id="versao">Versão 5: duas lâminas</p>
+  <p id="versao">Versão 6: magias, sombras e colossos</p>
   <p id="historia"></p>
   <ul>
     <li><b>Libere o espaço.</b> Você precisa de 2 x 2 m livres, sem móveis, bichos ou crianças por perto.</li>
     <li><b>Prenda a cordinha</b> dos dois controles no pulso.</li>
     <li><b>Pare se enjoar.</b> Tire o headset e descanse. O jogo salva sozinho entre as hordas.</li>
   </ul>
-  <details open><summary>Como lutar</summary><p><b>Uma lâmina em cada mão.</b> Risco laranja: ponha uma lâmina nessa linha. X branco: cruze as duas. Azul: agache. Amarelo: pule. Rosa: saia de lado.</p><p><b>Combo.</b> Alterne as mãos e mude o golpe para subir o multiplicador. Braço aberto bate mais forte que pulso. Com 5 ou mais, bata com as duas juntas. Bloquear mantém o combo.</p></details>
+  <details open><summary>Como lutar</summary>
+    <p><b>Uma lâmina em cada mão.</b> Risco laranja: ponha uma lâmina nessa linha. X branco: cruze as duas. Azul: agache. Amarelo: pule. Rosa: saia de lado.</p>
+    <p><b>Suas magias.</b> Segure o botão B do controle direito e mova essa mão. Empurre: um selo prende o chefe. Erga: três sombras lutam com você. Baixe: você vira névoa e o próximo golpe pega em cheio. As três pedras na guarda da lâmina mostram quantas magias você tem. Bater, aparar e desviar enchem as pedras.</p>
+    <p><b>Magias dele.</b> Círculo de raios no chão: erga uma lâmina e pegue o raio. Serpente: corte a cabeça. Colosso: saia da linha ou arremesse uma lâmina no chefe.</p>
+    <p><b>Arremesse.</b> Segure o gatilho, balance o braço e solte. A lâmina crava nele. Aperte o gatilho de novo e ela volta para a mão. O impulso fica no botão A ou X.</p>
+    <p><b>Anel azul em volta dele: interrompa.</b> Acerte uma lâmina arremessada antes de o anel fechar.</p>
+    <p><b>Gelo e fogo.</b> A Lua congela, o Sol queima. Encha as duas barras e tudo estoura.</p>
+    <p><b>Apare no último instante</b> e contra-ataque logo depois: o golpe vale mais que o dobro. Se ele travar a arma na sua, empurre com os dois braços.</p>
+    <p><b>Combo e fúria.</b> Alterne as mãos com o braço aberto e, com 5 ou mais, bata com as duas juntas. Com o especial cheio, erga as duas e desça com força.</p>
+    <p><b>No fim ele ajoelha.</b> Crave as duas lâminas no peito e abra os braços.</p></details>
   <p id="carregando">Acendendo as tochas…</p>
   <div class="linha" id="botoes" hidden><button id="vr" type="button" disabled>Entrar em VR</button><button id="pc" type="button">Testar no PC</button></div>
   <p id="recado" role="status"></p>
-  <details><summary>Teclas do modo de teste no PC</summary><p><kbd>W A S D</kbd> andar, mouse para olhar, clique para golpear, <kbd>Shift</kbd> + clique ou <kbd>R</kbd> golpe vertical, <kbd>E</kbd> estocada, botão direito para bloquear, <kbd>C</kbd> agachar, <kbd>Espaço</kbd> pular, <kbd>Z</kbd> e <kbd>X</kbd> passo para o lado, <kbd>V</kbd> avançar, <kbd>F</kbd> especial, <kbd>Q</kbd> trocar de arma, <kbd>P</kbd> pausa.</p></details>
-  <details><summary>Créditos dos modelos 3D</summary><div id="creditos"></div></details>
+  <details><summary>Teclas do modo de teste no PC</summary><p><kbd>W A S D</kbd> andar, mouse para olhar, clique para golpear, <kbd>Shift</kbd> + clique ou <kbd>R</kbd> golpe vertical, <kbd>E</kbd> estocada, botão direito para bloquear, <kbd>C</kbd> agachar, <kbd>Espaço</kbd> pular, <kbd>Z</kbd> e <kbd>X</kbd> passo para o lado, <kbd>V</kbd> avançar, <kbd>F</kbd> especial, <kbd>G</kbd> e <kbd>H</kbd> arremessar e chamar as lâminas, <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> magias, <kbd>T</kbd> erguer a lâmina, <kbd>Q</kbd> trocar de arma, <kbd>P</kbd> pausa.</p></details>
+  <details><summary>Créditos</summary><div id="creditos"></div></details>
   <details><summary>Guardar ou trazer o save em texto</summary><textarea id="texto" aria-label="Save em texto" spellcheck="false"></textarea><div class="linha"><button id="exportar" type="button">Exportar</button><button id="importar" type="button">Importar</button><button id="apagar" type="button">Apagar save</button></div></details>
 </main>
 <div id="hud" hidden></div>
@@ -49,9 +58,9 @@
 <script type="module">
 import * as THREE from 'three';
 import * as P from './personagens.js?v=4'; // mude o número ao trocar o arquivo, para o navegador não usar o antigo
-import * as R from './realistas.js?v=6'; // personagens realistas (arquivos modelo-*.glb) e a animação deles
-import * as Cais from './duelo.js?v=5'; // o duelo no Cais do Crepúsculo: arena, chefes, espada e efeitos novos
-import { ampliarSom } from './som-duelo.js?v=5';
+import * as R from './realistas.js?v=8'; // personagens realistas (arquivos modelo-*.glb) e a animação deles
+import * as Cais from './duelo.js?v=7'; // o duelo no Cais do Crepúsculo: arena, chefes, espada e efeitos novos
+import { ampliarSom } from './som-duelo.js?v=7';
 
 /* =====================================================================
    1. CONFIG: todos os números do jogo. Mexa aqui sem tocar na lógica.
@@ -414,7 +423,7 @@ class Som {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC({ latencyHint: 'interactive' });
     this.mestre = c.createGain(); this.mestre.gain.value = this.volume;
-    const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.release.value = 0.18;
+    const comp = this.compressor = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 5; comp.release.value = 0.18;
     this.mestre.connect(comp).connect(c.destination);
     this.busMusica = c.createGain(); this.busMusica.gain.value = 0.55; this.busMusica.connect(this.mestre);
     this.busFx = c.createGain(); this.busFx.gain.value = 1; this.busFx.connect(this.mestre);
@@ -733,7 +742,7 @@ class EntradaXR extends Entrada {
       const g = this.garras[k], f = g.userData.fonte; if (!f || !f.gamepad || (f.handedness !== 'left' && f.handedness !== 'right')) continue;
       const i = f.handedness === 'left' ? 0 : 1, m = this.maos[i], b = f.gamepad.buttons, a = f.gamepad.axes; this.fontes[i] = f;
       if (g.visible) { m.pos.copy(g.position); m.quat.copy(g.quaternion); m.ativo = true; m.hist.guardar(m.pos, agora); }
-      const ap = !!(b[1] && (b[1].pressed || b[1].value > 0.6)); m.gripAgora = ap && !m.grip; m.grip = ap; m.gatilho = !!(b[0] && b[0].pressed); if ((i === 0 && m.gatilho) || (b[4] && b[4].pressed)) av = true;
+      const ap = !!(b[1] && (b[1].pressed || b[1].value > 0.6)); m.gripAgora = ap && !m.grip; m.grip = ap; m.gatilho = !!(b[0] && b[0].pressed); m.magia = i === 1 && !!(b[5] && b[5].pressed); if ((i === 0 && m.gatilho && !this.duasLaminas) || (b[4] && b[4].pressed)) av = true; // no duelo os gatilhos são das lâminas; o impulso fica no A e no X
       const ax = a.length >= 4 ? a[2] : a[0] || 0, ay = a.length >= 4 ? a[3] : a[1] || 0;
       if (i === 0) { const r = Math.hypot(ax, ay); if (r > 0.18) { const s = limitar((r - 0.18) / 0.72) / r; this.andar.x = ax * s; this.andar.y = -ay * s; } y = !!(b[5] && b[5].pressed); }
       else if (Math.abs(ax) > 0.7) { if (this.giroSolto) { this.girar = Math.sign(ax); this.giroSolto = false; } } else if (Math.abs(ax) < 0.4) this.giroSolto = true;
@@ -757,7 +766,7 @@ class EntradaPC extends Entrada {
   }
   tecla(c, d) {
     if (d) this.teclas.add(c); else this.teclas.delete(c); if (!d || !this.ligado) return;
-    if (c === 'Space') this.pular(); if (c === 'KeyF') this.especial(); if (c === 'KeyQ') this.pediuTroca = true; if (c === 'KeyV') this.pediuAvanco = true; if (c === 'KeyE') this.golpear('estocada'); if (c === 'KeyR') this.golpear('vertical'); if (c === 'KeyP' || c === 'KeyY') this.pediuPausa = true;
+    if (c === 'Space') this.pular(); if (c === 'KeyF') this.especial(); if (c === 'KeyQ') this.pediuTroca = true; if (c === 'KeyV') this.pediuAvanco = true; if (c === 'KeyE') this.golpear('estocada'); if (c === 'KeyR') this.golpear('vertical'); if (c === 'KeyP' || c === 'KeyY') this.pediuPausa = true; if (c === 'KeyG') this.pediuLanca = 1; if (c === 'KeyH') this.pediuLanca = 2; if (c === 'Digit1') this.pediuMagia = 1; if (c === 'Digit2') this.pediuMagia = 2; if (c === 'Digit3') this.pediuMagia = 3;
   }
   pular() { if (this.yPulo === 0) this.vPulo = 2.7; }
   golpear(tipo, forca = 1) { if (this.golpeAtual || this.especialT >= 0) { this.fila = tipo || 'auto'; this.filaForca = forca; return; } const auto = !tipo || tipo === 'auto'; if (this.duasLaminas) { this.maoG = this.pedeMao ?? (this.maoG ? 0 : 1); this.pedeMao = null; if (auto) tipo = ['direita', 'diag1', 'vertical', 'diag1', 'esquerda'][this.vez++ % 5]; } else { this.maoG = 0; if (auto) tipo = ['direita', 'esquerda', 'vertical'][this.vez++ % 3]; } this.golpeAtual = tipo; this.forca = forca; this.tGolpe = 0; this.de = { ...(this.maoG === 1 ? this.as || this.at : this.at) }; }
@@ -782,7 +791,7 @@ class EntradaPC extends Entrada {
     else if (this.golpeAtual) {
       const prep = 0.3, dur = (this.golpeAtual === 'estocada' ? 0.17 : 0.3) / this.forca; this.tGolpe += dt; EntradaPC.pose(this.golpeAtual, limitar((this.tGolpe - prep) / dur), o); duro = true; if (this.tGolpe < prep) { const k = suave(0, 1, this.tGolpe / prep); for (const c in o) o[c] = misturar(this.de[c], o[c], k); } // recolhe a arma e solta
       if (this.tGolpe > prep + dur + 0.05) { this.golpeAtual = null; if (this.fila) { const f = this.fila; this.fila = null; this.golpear(f, this.filaForca); } }
-    } else if (this.bloquear) { const l = this.linhaPedida; o.z = -0.45; if (l === null) { o.x = 0.36; o.y = 1.2; o.az = -1.5; o.el = 0.22; } else if (l === 'x') { o.x = 0.30; o.y = 0.96; o.z = -0.42; o.az = -1.5; o.el = 0.80; } else { o.x = -0.3 * Math.cos(l); o.y = 1.2 - 0.3 * Math.sin(l); o.az = 1.5; o.el = Math.min(l, 1.5); } } else { o.x = 0.26; o.y = 0.95; o.z = -0.22; o.az = 0.3; o.el = 1.25; }
+    } else if (this.ergue || (this.ligado && T.has('KeyT'))) { o.x = 0.2; o.y = 1.72; o.z = -0.22; o.az = 0; o.el = 1.5; } else if (this.bloquear) { const l = this.linhaPedida; o.z = -0.45; if (l === null) { o.x = 0.36; o.y = 1.2; o.az = -1.5; o.el = 0.22; } else if (l === 'x') { this.forcaX = aproximar(this.forcaX || 0, T.has('KeyW') || this.empurra ? 1 : 0, dt * 2.5); o.x = 0.30; o.y = 0.96; o.z = -0.42 - 0.26 * this.forcaX; o.az = -1.5; o.el = 0.80; } else { o.x = -0.3 * Math.cos(l); o.y = 1.2 - 0.3 * Math.sin(l); o.az = 1.5; o.el = Math.min(l, 1.5); } } else { o.x = 0.26; o.y = 0.95; o.z = -0.22; o.az = 0.3; o.el = 1.25; }
     const a = this.at, ds = this.duasLaminas; let q = duro ? 1 : Math.min(1, dt * 16); if (ds && !this.as) this.as = { ...this.at };
     if (ds) { // duas lâminas: a mão que não golpeia fica em guarda; dupla = as duas juntas, espelhadas
       const R0 = this._r0 || (this._r0 = { x: 0.26, y: 0.95, z: -0.22, az: 0.3, el: 1.25 }), as = this.as, x = this.bloquear && this.linhaPedida === 'x', g = this.golpeAtual ? (this.maoG === 2 ? 2 : this.maoG === 1 ? 1 : 0) : this.especialT >= 0 || x ? 2 : 0, qs = Math.min(1, dt * 16), al = (m) => (g === 2 || g === m ? o : m === 1 && this.bloquear ? this._r1 || (this._r1 = { x: 0.32, y: 0.92, z: -0.16, az: 0.5, el: 1.2 }) : R0);
@@ -817,9 +826,9 @@ class Jogador {
   get escala() { return this.body.escala; }
   // máscara que escurece as bordas ao andar, ao levar dano e nas passagens de cena. Nunca move a visão.
   #oculos() {
-    const m = this.mascara = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.BackSide, uniforms: { uBorda: { value: 0 }, uPreto: { value: 0 }, uDor: { value: 0 } },
+    const m = this.mascara = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.BackSide, uniforms: { uBorda: { value: 0 }, uPreto: { value: 0 }, uDor: { value: 0 }, uFuria: { value: 0 }, uT: P.relogio },
       vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec3 vD; uniform float uBorda; uniform float uPreto; uniform float uDor; void main(){ float c = acos(clamp(-normalize(vD).z, -1.0, 1.0)); float b = smoothstep(0.86 - 0.44 * uBorda, 1.0 - 0.34 * uBorda, c) * step(0.01, uBorda); float d = smoothstep(0.35, 0.95, c) * uDor; float a = max(max(b * min(1.0, uBorda * 2.0), uPreto), d); gl_FragColor = vec4(vec3(0.16, 0.02, 0.03) * d * (1.0 - uPreto) * (1.0 - b), a); }' }));
+      fragmentShader: 'varying vec3 vD; uniform float uBorda; uniform float uPreto; uniform float uDor, uFuria, uT; void main(){ float c = acos(clamp(-normalize(vD).z, -1.0, 1.0)); float fu = smoothstep(0.34, 0.92, c + 0.05 * sin(uT * 7.0) + 0.04 * sin(atan(vD.y, vD.x) * 9.0 + uT * 5.0) + 0.03 * sin(atan(vD.y, vD.x) * 17.0 - uT * 8.0)) * uFuria * (1.0 - uPreto); float b = smoothstep(0.86 - 0.44 * uBorda, 1.0 - 0.34 * uBorda, c) * step(0.01, uBorda); float d = smoothstep(0.35, 0.95, c) * uDor; float a = max(max(b * min(1.0, uBorda * 2.0), uPreto), d); gl_FragColor = vec4(vec3(0.16, 0.02, 0.03) * d * (1.0 - uPreto) * (1.0 - b), a); gl_FragColor = mix(gl_FragColor, vec4(0.62, 0.13, 0.02, max(a, 0.62)), fu * (1.0 - b)); }' }));
     m.renderOrder = 1000; m.frustumCulled = false; m.visible = false; this.cab.add(m); this.preto = 0; this.pretoAlvo = 0;
   }
   // centro do espaço real de 2 x 2 m
@@ -863,8 +872,8 @@ class Jogador {
     this.circulo.material.opacity = 0.2 + 0.75 * this.fora; this.circulo.scale.setScalar(1 + this.fora * 1.6); this.foraDoCentro = f;
   }
   oculos(dt, aj) {
-    const u = this.mascara.material.uniforms; this.preto = aproximar(this.preto, this.pretoAlvo, dt * 3.2); this.sangraCor = Math.max(0, this.sangraCor - dt * 2.2); u.uBorda.value = Math.max(this.andando * aj.vinheta, this.vAvanco * CONFIG.avanco.vinheta); u.uPreto.value = this.preto; u.uDor.value = this.sangraCor * 0.75;
-    this.mascara.visible = u.uBorda.value > 0.01 || this.preto > 0.003 || this.sangraCor > 0.01;
+    const u = this.mascara.material.uniforms; this.preto = aproximar(this.preto, this.pretoAlvo, dt * 3.2); this.sangraCor = Math.max(0, this.sangraCor - dt * 2.2); u.uBorda.value = Math.max(this.andando * aj.vinheta, this.vAvanco * CONFIG.avanco.vinheta); u.uPreto.value = this.preto; u.uDor.value = this.sangraCor * 0.75; u.uFuria.value = (this.jogo.furiaA || 0) * 0.80;
+    this.mascara.visible = u.uFuria.value > 0.01 || u.uBorda.value > 0.01 || this.preto > 0.003 || this.sangraCor > 0.01;
   }
 }
 
@@ -884,12 +893,12 @@ class LaminaPar {
   get cfg() { return CONFIG.armas.celeste2; }
   tipoDoGolpe(vel, ax, az) { return this.ar.tipoDoGolpe(vel, ax, az); }
   atualizar(dt, agora, m, i, esc) {
-    const J = this.jogo, ar = this.ar, aj = J.save.ajustes, rig = J.jogador.rig, liga = ar.id === 'celeste' && ar.visivel && m.ativo; this.iDom = i; this.maoAtiva = liga; if (this.malha) this.malha.visible = liga; if (!liga) { this.novo = true; this.v = 0; this.balancando = false; if (this.fita && !this.fita.livre && !this.fita.solto) this.fita.soltar(); if (this.fita) this.fita.atualizar(dt); return; }
+    const J = this.jogo, ar = this.ar, aj = J.save.ajustes, rig = J.jogador.rig, liga = ar.id === 'celeste' && ar.visivel && m.ativo && !this.fora; this.iDom = i; this.maoAtiva = liga; if (this.malha) this.malha.visible = liga; if (!liga) { this.novo = true; this.v = 0; this.balancando = false; if (this.fita && !this.fita.livre && !this.fita.solto) this.fita.soltar(); if (this.fita) this.fita.atualizar(dt); return; }
     const g = aj.angulo * GRAU, comp = this.cfg.comp * esc; this.dir.set(0, -Math.sin(g), -Math.cos(g)).applyQuaternion(m.quat); this.la.copy(m.pos); this.lb.copy(m.pos).addScaledVector(this.dir, comp); if (this.novo) this.histB.limpar(); this.histB.guardar(this.lb, agora);
     this.a0.copy(this.a); this.b0.copy(this.b); this.a.copy(this.la).applyMatrix4(rig.matrixWorld); this.b.copy(this.lb).applyMatrix4(rig.matrixWorld); if (this.novo) { this.a0.copy(this.a); this.b0.copy(this.b); this.ult.copy(this.lb); this.novo = false; }
     this.vB = this.histB.velocidade(0.034, this.dB); this.dB.applyAxisAngle(EIXO_Y, rig.rotation.y); this.v = this.vB; this.percurso = m.hist.percurso(CONFIG.golpe.percursoMs / 1000); this.arco = medirArco(this, this.lb, aj.vMin, this.la); this.tocarBalanco = false;
     if (!this.balancando && golpeVale(this.v, this.percurso, aj.vMin)) { this.balancando = true; this.tBalanco = agora; this.tocarBalanco = true; J.som.balanco(this.v); } else if (this.balancando && this.v < aj.vMin * 0.6) this.balancando = false;
-    if (this.malha) { ar._y.copy(this.dir); ar._z.set(1, 0, 0).applyQuaternion(m.quat); ar._x.crossVectors(ar._y, ar._z).normalize(); ar._z.crossVectors(ar._x, ar._y); ar._m.makeBasis(ar._x, ar._y, ar._z); this.malha.quaternion.setFromRotationMatrix(ar._m); this.malha.position.copy(m.pos); this.malha.scale.setScalar(esc * this.cfg.comp / 0.98); const u = this.malha.material.uniforms; u.uCarga.value += (limitar((this.v - 1.2) / 6) - u.uCarga.value) * Math.min(1, dt * 14); u.uCheio.value = aproximar(u.uCheio.value, J.especial && J.especial.cheio ? 1 : 0, dt * 2); }
+    if (this.malha) { ar._y.copy(this.dir); ar._z.set(1, 0, 0).applyQuaternion(m.quat); ar._x.crossVectors(ar._y, ar._z).normalize(); ar._z.crossVectors(ar._x, ar._y); ar._m.makeBasis(ar._x, ar._y, ar._z); this.malha.quaternion.setFromRotationMatrix(ar._m); this.malha.position.copy(m.pos); this.malha.scale.setScalar(esc * this.cfg.comp / 0.98); const u = this.malha.material.uniforms; u.uCarga.value += (Math.max(limitar((this.v - 1.2) / 6), this.mira || 0, 0.6 * (J.furiaA || 0)) - u.uCarga.value) * Math.min(1, dt * 14); u.uCheio.value = aproximar(u.uCheio.value, J.especial && J.especial.cheio ? 1 : 0, dt * 2); }
     if (this.fita) { const f = this.fita; if (this.balancando) { if (f.livre || f.solto) f.comecar(Cais.DUELO.cor.jogador2); ar._v.lerpVectors(this.a, this.b, 0.42); f.v = limitar((this.v - 1.2) / 4, 0.25, 1); f.por(ar._v, this.b); } else if (!f.livre && !f.solto) f.soltar(); f.atualizar(dt); }
   }
 }
@@ -908,11 +917,11 @@ class Arsenal {
     for (const k in this.malhas) { this.malhas[k].visible = false; this.malhas[k].frustumCulled = false; rig.add(this.malhas[k]); }
     this.escudo = pj ? pj.escudo() : P.criarEscudo(w.mArma); this.escudo.visible = false; rig.add(this.escudo); this.escudoPos = new V3(); this.escudoN = new V3(0, 0, 1); this.escudoAtivo = false;
     this.mMaos = [-1, 1].map((s) => { const m = pj ? pj.mao() : P.criarMao(w.mSempre, 1); if (s < 0) m.scale.x = -1; const g = new THREE.Group(); g.add(m); rig.add(g); return g; });
-    this._x = new V3(); this._y = new V3(); this._z = new V3(); this._m = new THREE.Matrix4(); this._v = new V3(); this.#rastro(); this.#pulso(); this.ult = new V3(); this.arco = 0; this.par = new LaminaPar(this); this._um = [this]; this._dois = [this, this.par];
+    this._x = new V3(); this._y = new V3(); this._z = new V3(); this._m = new THREE.Matrix4(); this._v = new V3(); this.#rastro(); this.#pulso(); this.ult = new V3(); this.arco = 0; this.par = new LaminaPar(this); this._um = [this]; this._dois = [this, this.par]; this._so2 = [this.par]; this._nada = []; this.fora = false; this.mira = 0; // fora: a lâmina foi arremessada
   }
   get cfg() { return CONFIG.armas[this.modo === 'marreta' ? 'marreta' : this.ativa]; }
   get id() { return this.modo === 'marreta' ? 'marreta' : this.ativa; }
-  get armas() { return this.par.maoAtiva ? this._dois : this._um; } // tudo o que corta agora
+  get armas() { const b = this.par.maoAtiva; return this.fora ? (b ? this._so2 : this._nada) : b ? this._dois : this._um; } // tudo o que corta agora
   temEspada() { return this.jogo.save.perm.espada || this.jogo.tudoLiberado; }
   temEscudo() { return this.jogo.save.perm.escudo || this.jogo.tudoLiberado; }
   trocar() {
@@ -921,7 +930,7 @@ class Arsenal {
   }
   atualizar(dt, agora, ent) {
     const J = this.jogo, aj = J.save.ajustes, C = CONFIG.armas, d = this.iDom = aj.canhoto ? 0 : 1, dom = ent.maos[d], sec = ent.maos[1 - d], esc = J.jogador.escala, c = this.cfg, rig = J.jogador.rig;
-    this.maoAtiva = dom.ativo && this.visivel; if (!dom.ativo) { this.novo = true; }
+    this.maoAtiva = dom.ativo && this.visivel && !this.fora; if (!dom.ativo) { this.novo = true; }
     if (dom.gripAgora || sec.gripAgora) this.#zonaDeTroca(ent, dom.gripAgora ? dom : sec, sec);
     // direção da arma na mão principal
     const g = aj.angulo * GRAU; this.dir.set(0, -Math.sin(g), -Math.cos(g)).applyQuaternion(dom.quat);
@@ -938,11 +947,11 @@ class Arsenal {
     // velocidade medida no espaço real (andar no analógico não conta como golpe)
     this.vA = c.pega ? this.histA.velocidade(0.034, this.dA) : 0; this.vB = this.histB.velocidade(0.034, this.dB); this.dA.applyAxisAngle(EIXO_Y, rig.rotation.y); this.dB.applyAxisAngle(EIXO_Y, rig.rotation.y); this.v = Math.max(this.vA, this.vB);
     const jan = CONFIG.golpe.percursoMs / 1000; this.percurso = dom.hist.percurso(jan); if (this.doisPunhos) this.percurso = Math.max(this.percurso, sec.hist.percurso(jan));
-    this.arco = medirArco(this, this.lb, aj.vMin, dom.pos); this.tocarBalanco = false; if (!this.balancando && golpeVale(this.v, this.percurso, aj.vMin)) { this.balancando = true; this.tBalanco = agora; this.pontaBalanco = this.vB >= this.vA ? 1 : 0; this.tocarBalanco = true; if (this.id !== 'marreta') J.som.balanco(this.v); } else if (this.balancando && this.v < aj.vMin * 0.6) this.balancando = false;
+    this.arco = medirArco(this, this.lb, aj.vMin, dom.pos); this.tocarBalanco = false; if (this.fora) this.balancando = false; else if (!this.balancando && golpeVale(this.v, this.percurso, aj.vMin)) { this.balancando = true; this.tBalanco = agora; this.pontaBalanco = this.vB >= this.vA ? 1 : 0; this.tocarBalanco = true; if (this.id !== 'marreta') J.som.balanco(this.v); } else if (this.balancando && this.v < aj.vMin * 0.6) this.balancando = false;
     // desenho
     const base = this.id === 'cajado' && (J.save.perm.duplo) ? 'duplo' : this.id === 'espada' && J.save.perm.vento ? 'vento' : this.id;
-    for (const k in this.malhas) this.malhas[k].visible = this.visivel && k === base && dom.ativo;
-    const m = this.malhas[base]; this._y.copy(this.dir); this._z.set(1, 0, 0).applyQuaternion(dom.quat); this._x.crossVectors(this._y, this._z).normalize(); this._z.crossVectors(this._x, this._y); this._m.makeBasis(this._x, this._y, this._z); m.quaternion.setFromRotationMatrix(this._m); m.position.copy(dom.pos); m.scale.setScalar(this.id === 'marreta' ? 1 : esc); if (this.id === 'celeste' && this.fita) { const u = m.material.uniforms; u.uCarga.value += (limitar((this.v - 1.2) / 6) - u.uCarga.value) * Math.min(1, dt * 14); u.uCheio.value = aproximar(u.uCheio.value, J.especial && J.especial.cheio ? 1 : 0, dt * 2); }
+    for (const k in this.malhas) this.malhas[k].visible = this.visivel && k === base && dom.ativo && !(this.fora && k === 'celeste');
+    const m = this.malhas[base]; this._y.copy(this.dir); this._z.set(1, 0, 0).applyQuaternion(dom.quat); this._x.crossVectors(this._y, this._z).normalize(); this._z.crossVectors(this._x, this._y); this._m.makeBasis(this._x, this._y, this._z); m.quaternion.setFromRotationMatrix(this._m); m.position.copy(dom.pos); m.scale.setScalar(this.id === 'marreta' ? 1 : esc); if (this.id === 'celeste' && this.fita) { const u = m.material.uniforms; u.uCarga.value += (Math.max(limitar((this.v - 1.2) / 6), this.mira, 0.6 * (J.furiaA || 0)) - u.uCarga.value) * Math.min(1, dt * 14); u.uCheio.value = aproximar(u.uCheio.value, J.especial && J.especial.cheio ? 1 : 0, dt * 2); }
     for (let i = 0; i < 2; i++) { const o = this.mMaos[i], h = ent.maos[i]; o.visible = h.ativo; o.position.copy(h.pos); o.quaternion.copy(h.quat); o.scale.setScalar(misturar(0.8, 1, limitar(esc))); }
     this.par.atualizar(dt, agora, sec, 1 - d, esc); this.#escudo(sec, esc, 1 - d); this.#desenharRastro(dt); this.pulso.position.copy(ent.maos[0].pos); this.pulso.quaternion.copy(ent.maos[0].quat); this.pulso.visible = ent.maos[0].ativo;
   }
@@ -1105,7 +1114,7 @@ class Ataque {
   #segura(A) {
     const J = this.jogo, j = J.jogador, D = CONFIG.defesa;
     if (A.escudoAtivo && A.escudoN.x * -this.dir.x + A.escudoN.z * -this.dir.z > 0.35 && distSegmentos(A.escudoPos, A.escudoPos, this.p, this.q) < 0.36 * j.escala) return D.bloqueioEscudo;
-    const L = A.a.distanceTo(A.b) || 1, cx = (A.b.x - A.a.x) / L, cz = (A.b.z - A.a.z) / L; if (this.tipo === 'direto') { const cy = (A.b.y - A.a.y) / L, lado = cx * this.dir.z - cz * this.dir.x; if (Math.hypot(lado, cy) > 0.5 && difLinha(Math.atan2(cy, lado), this.linha) < CONFIG.quebra.anguloBloqueio * GRAU && distSegmentos(A.a, A.b, this.p, this.q) < (J.cais && this.linha > 1.5 ? 0.19 : 0.32) * j.escala) { this.alinhou = true; return 1; } }
+    const L = A.a.distanceTo(A.b) || 1, cx = (A.b.x - A.a.x) / L, cz = (A.b.z - A.a.z) / L; if (this.tipo === 'direto') { const cy = (A.b.y - A.a.y) / L, lado = cx * this.dir.z - cz * this.dir.x; if (Math.hypot(lado, cy) > 0.5 && difLinha(Math.atan2(cy, lado), this.linha) < CONFIG.quebra.anguloBloqueio * GRAU && distSegmentos(A.a, A.b, this.p, this.q) < (J.cais && this.linha > 1.5 ? 0.19 : 0.32) * j.escala) { this.alinhou = true; return 1; } if (this.dono.exige) return 0; }
     const aoLongo = Math.abs(cx * this.dir.x + cz * this.dir.z); // arma apontada para o inimigo não bloqueia
     if (aoLongo < 0.82 && distSegmentos(A.a, A.b, this.p, this.q) < 0.24 * j.escala) return D.bloqueioArma; return 0;
   }
@@ -1951,7 +1960,7 @@ class Jogo {
     this.entradaPC = new EntradaPC(r.domElement); this.entradaXR = new EntradaXR(r, this.jogador.rig); this.ent = this.entradaPC;
     this.arsenal = new Arsenal(this); this.ataques = Array.from({ length: 6 }, () => new Ataque(this)); this.brasas = Array.from({ length: 4 }, () => new Brasa(this)); this.fx = new Efeitos(this); this.rastros = [0, 1, 2].map(() => new RastroInimigo(this.mundo.cena)); if (R.pronto) for (const a of R.aquecedores()) this.mundo.cena.add(a); this.cortes = new Cortes(this); Cais.vestirCortes(this.cortes); this.fx.novos = new Cais.Claroes(this.mundo.cena); this.seta = new SetaDaVisao(this.jogador.cab); this.ui = new Interface(this); this.dica = criarDica(this.mundo); this.diretor = new Diretor(this); this.caronte = new Caronte(this);
     this.torcida = new Torcida(); this.especial = new Especial(); this.mods = calcularMods(); this.modos = { menu: new Menu(this), prologo: new Prologo(this), treino: new Treino(this), portao: new PortaoDoAto(this), horda: new Horda(this), pausa: new Pausa(this), chefe: new Chefe(this), vitoria: new Vitoria(this) };
-    this.arsenal.malhas.celeste = Cais.criarEspada(this.arena); this.arsenal.malhas.celeste.visible = false; this.jogador.rig.add(this.arsenal.malhas.celeste); this.duelo = Cais.criarDuelo({ jogo: this, CONFIG, Inimigo, Texto, R, P, COR, FRENTE, som: this.som, arena: this.arena }); this.arsenal.fita = new Cais.Fita(this.mundo.cena, { dura: 0.2 }); const lp = this.arsenal.par; lp.malha = Cais.criarEspada(this.arena, Cais.DUELO.cor.jogador2, [1.12, 0.94, 0.70]); lp.malha.visible = false; this.jogador.rig.add(lp.malha); lp.fita = new Cais.Fita(this.mundo.cena, { dura: 0.2 }); this.modos.duelo = this.duelo.modo; this.modos.caiu = this.duelo.caiu; this.modos.menu = new MenuDoCais(this); this.modos.campanha = new Menu(this);
+    this.arsenal.malhas.celeste = Cais.criarEspada(this.arena); this.arsenal.malhas.celeste.visible = false; this.jogador.rig.add(this.arsenal.malhas.celeste); this.duelo = Cais.criarDuelo({ jogo: this, CONFIG, Inimigo, Texto, R, P, COR, FRENTE, som: this.som, arena: this.arena, distSegmentos }); this.arsenal.fita = new Cais.Fita(this.mundo.cena, { dura: 0.24, elemento: 1 }); const lp = this.arsenal.par; lp.malha = Cais.criarEspada(this.arena, Cais.DUELO.cor.jogador2, [1.12, 0.94, 0.70]); lp.malha.visible = false; this.jogador.rig.add(lp.malha); lp.fita = new Cais.Fita(this.mundo.cena, { dura: 0.26, elemento: 2 }); this.modos.duelo = this.duelo.modo; this.modos.caiu = this.duelo.caiu; this.modos.menu = new MenuDoCais(this); this.modos.campanha = new Menu(this);
     this.modo = null; this.agora = 0; this.lentoAte = 0; this.pausado = false; this.musica = 0; this.graca = 0; this.semDano = false; this.invencivel = false; this.tudoLiberado = false; this.tempoAtivo = false; this.mostrarFio = true; this.quantoFio = 1; this.troca = null; this.caindo = false; this.triploAte = -9; this.corteAte = -9; this.lentosAte = -9; this.ecoN = 0; this.eco = { e: null, t: 0, dano: 0 }; this.ultPonta = -1; this.tPonta = -9; this.contAg = 0; this.contPu = 0;
     this.registro = this.debug ? { danos: [], golpes: 0, fracos: 0, eventos: [] } : null; this.fps = 72; this.lentidao = 0; this._v = new V3(); this.testado = 0;
     if (this.save.altura) this.jogador.body.alturaMedida = this.save.altura; this.entradaPC.h = this.save.altura || CONFIG.corpo.alturaPadrao; this.aplicarAjustes(); this.redimensionar(); addEventListener('resize', () => this.redimensionar());
@@ -2030,9 +2039,9 @@ class Jogo {
     e.ultimo[A.id] = agora; e.tFraco = agora; const lado = -vel.x * (dz / n) + vel.z * (dx / n), nv = vel.length() || 1, sec = A !== this.arsenal ? 1 : 0, corte = curto ? null : this.cortes.tentar(e, lado, vel.y, sec), cb = duelo && !curto ? this.duelo.combo.bater(sec, tipo, agora, !!corte, corte ? corte.certa : false) : null; if (e.reagir) e.reagir(lado / nv, vel.y / nv, corte ? 1.15 : f);
     if (corte) { // golpe em cima do risco
       const base = e === this.caronte ? CONFIG.caronte.danoCorte : (e.vidaMax * (e.cfg.fracao || Q.fracao)) / e.cfg.cortes, forte = base * (corte.ultimo ? Q.arremate : corte.meio ? 0.6 : 1) * (duelo ? (corte.certa ? 1.1 : 0.85) : 1) * Math.max(1, this.mods.danoGolpe); if (this.registro) { this.registro.golpes++; this.registro.cortes = (this.registro.cortes || 0) + 1; }
-      this.contar(A.doisPunhos ? 'duas' : A.iDom === 1 ? 'direita' : 'esquerda'); this.acao(tipo); this.especial.golpe(tipo, this.mods.especial); this.especial.valor = Math.min(CONFIG.especial.cheio, this.especial.valor + 4); this.#brilhoDoCorte(corte, px, py, pz, e.pos, duelo ? Cais.DUELO.cor[sec ? 'jogador2' : 'jogador'] : e.cfg.luz, A); e.receber({ dano: forte, tipo, v: A.v, arma: A.id, ponto: pontoDoGolpe, corte: true }); if (corte.ultimo && e.vivo && e !== this.caronte) e.quebrado = Math.min(e.quebrado, 0.5); return;
+      this.contar(A.doisPunhos ? 'duas' : A.iDom === 1 ? 'direita' : 'esquerda'); this.acao(tipo); this.especial.golpe(tipo, this.mods.especial); this.especial.valor = Math.min(CONFIG.especial.cheio, this.especial.valor + 4); this.#brilhoDoCorte(corte, px, py, pz, e.pos, duelo ? Cais.DUELO.cor[sec ? 'jogador2' : 'jogador'] : e.cfg.luz, A); e.receber({ dano: forte, tipo, v: A.v, arma: A.id, ponto: pontoDoGolpe, corte: true, mao: duelo ? sec : undefined, largo }); if (duelo && e.marcar) e.marcar(pontoDoGolpe, vel, Cais.DUELO.cor[sec ? 'jogador2' : 'jogador']); if (corte.ultimo && e.vivo && e !== this.caronte) e.quebrado = Math.min(e.quebrado, 0.5); return;
     }
-    this.fechando = !!(cb && cb.fecho); const feito = e.receber({ dano: dano * (cb ? cb.mult : 1), tipo, v: A.v, arma: A.id, ponto: pontoDoGolpe, fecho: cb ? cb.fecho : null }); if (this.registro) this.registro.golpes++; if (cb && cb.fecho) this.duelo.fechar(cb, e, px, py, pz);
+    this.fechando = !!(cb && cb.fecho); const feito = e.receber({ dano: dano * (cb ? cb.mult : 1), tipo, v: A.v, arma: A.id, ponto: pontoDoGolpe, fecho: cb ? cb.fecho : null, mao: duelo ? sec : undefined, largo, curto }); if (duelo && !curto && !e.naGuarda && e.marcar) e.marcar(pontoDoGolpe, vel, Cais.DUELO.cor[sec ? 'jogador2' : 'jogador']); if (this.registro) this.registro.golpes++; if (cb && cb.fecho) this.duelo.fechar(cb, e, px, py, pz);
     this.contar(A.doisPunhos ? 'duas' : A.iDom === 1 ? 'direita' : 'esquerda'); this.acao(tipo); const variado = this.especial.golpe(tipo, this.mods.especial); if (this.especial.cheio && !this.avisouEspecial) { this.avisouEspecial = true; this.som.brilho(); this.vibrar(0, 0.7, 180); this.vibrar(1, 0.7, 180); }
     const ux = vel.x / nv, uy = vel.y / nv, uz = vel.z / nv; if (e.aparouGolpe || e.naGuarda) { this.som.escudoInimigo(pontoDoGolpe); this.fx.faiscar(px, py, pz, 12, 0x9ffff0, { vel: 3.6, dx: ux * 0.8, dy: uy * 0.8, dz: uz * 0.8, abre: 0.8 }); this.fx.clarao(px, py, pz, 0x9ffff0, 0.26 + 0.12 * f, 0.13); this.vibrarArma(0.55 + 0.25 * f, 55, A); this.lentoAte = Math.max(this.lentoAte, agora + 0.045); } else { this.som.golpe(pontoDoGolpe, f, e.material); this.mundo.soltar(px, py, pz, 6 + Math.round(f * 8), e.cfg.luz, { vel: 1.6 + f * 1.4, tam: 0.024 }); this.fx.faiscar(px, py, pz, 14 + Math.round(8 * f), 0xffffff, { vel: 4.6, dx: ux, dy: uy, dz: uz, abre: 0.7 }); this.fx.clarao(px, py, pz, 0xfff4e0, 0.34 + 0.2 * f, 0.16); this.vibrarArma(0.6 + 0.4 * f, 60 + 50 * f, A); this.lentoAte = Math.max(this.lentoAte, agora + (C.cameraLentaMs / 1000) * f); }
     if (this.mods.eco && variado && e.vivo && ++this.ecoN % this.mods.eco.cada === 0) { this.eco.e = e; this.eco.t = 0.22; this.eco.dano = feito * this.mods.eco.dano; }
@@ -2058,7 +2067,7 @@ class Jogo {
   #ondaCurta() { const j = this.jogador, C = CONFIG.armas.pontaDupla; this.mundo.arco(j.pos.x, j.altura * 0.68, j.pos.z, j.ang, C.alcance * 0.75, 0.32, { larg: 1.0 }); this.som.corte(j.pos); this.vibrarArma(1, 90); this.#emCone(j.ang, C.alcance, C.angulo * GRAU, C.dano * this.mods.danoGolpe, 'onda'); }
   #corteDeVento() { const j = this.jogador, C = CONFIG.armas.corteDeVento; this.mundo.arco(j.pos.x, j.altura * 0.7, j.pos.z, j.ang, C.alcance, C.alcance / C.vel, { larg: 0.95, inclina: 0.35 }); this.som.corte(j.pos); this.vibrarArma(1, 90); this.#emCone(j.ang, C.alcance, 0.32, C.dano * this.mods.danoGolpe, 'corte'); }
   ondaDeChoque() {
-    const E = CONFIG.especial, j = this.jogador; this.avisouEspecial = false; this.mundo.anel(j.pos.x, j.pos.z, E.raio, 0.7); this.som.onda(null); this.som.ovacao(1); this.vibrar(0, 1, 220); this.vibrar(1, 1, 220); this.lentoAte = this.agora + CONFIG.golpe.cameraLentaMs / 1000;
+    const E = CONFIG.especial, j = this.jogador; this.avisouEspecial = false; if (this.nomeDoModo === 'duelo') this.duelo.furia.comecar(); this.mundo.anel(j.pos.x, j.pos.z, E.raio, 0.7); this.som.onda(null); this.som.ovacao(1); this.vibrar(0, 1, 220); this.vibrar(1, 1, 220); this.lentoAte = this.agora + CONFIG.golpe.cameraLentaMs / 1000;
     for (const e of this.diretor.todos) if (e.vivo && e.distancia() <= E.raio) { this._v.set(e.pos.x, 1, e.pos.z); e.receber({ dano: E.dano, tipo: 'onda', v: 9, arma: 'onda', ponto: this._v }); } if (this.caronte.vivo && this.caronte.distancia() <= E.raio) this.caronte.receber({ dano: E.dano, tipo: 'onda', arma: 'onda' }); for (const b of this.brasas) if (b.ativa && !b.volta) b.apagar(true);
   }
 
@@ -2079,9 +2088,9 @@ class Jogo {
   #choque(d) { if (!this.cais || !d || !d.pw) return null; const c = d.bw, e = d.pw, o = this._ch || (this._ch = new V3()); let m = 9; for (const A of this.arsenal.armas) for (let i = 0; i <= 14; i++) { const a = A.a, b = A.b; const u = i / 14, x = a.x + (b.x - a.x) * u, y = a.y + (b.y - a.y) * u, z = a.z + (b.z - a.z) * u; for (let k = 0; k <= 14; k++) { const w = k / 14, X = c.x + (e.x - c.x) * w, Y = c.y + (e.y - c.y) * w, Z = c.z + (e.z - c.z) * w, q = Math.hypot(x - X, y - Y, z - Z); if (q < m) { m = q; o.set(x + (X - x) * 0.4, y + (Y - y) * 0.4, z + (Z - z) * 0.4); } } } if (m > 0.9) return null; const j = this.jogador, dx = d.pos.x - j.pos.x, dz = d.pos.z - j.pos.z, D = Math.hypot(dx, dz) || 1, f = 0.68 / D; o.x += (j.pos.x + dx * f - o.x) * 0.65; o.y += (j.altura * 0.85 - o.y) * 0.65; o.z += (j.pos.z + dz * f - o.z) * 0.65; return o; }
   #aparou(p, dono) { this.contar('aparou'); this.acao('aparar'); this.som.aparar(p); this.vibrarArma(1, 130); this.lentoAte = this.agora + CONFIG.golpe.cameraLentaMs / 1000; this._v.set(misturar(this.jogador.pos.x, p.x, 0.45), this.jogador.altura * 0.8, misturar(this.jogador.pos.z, p.z, 0.45)); const ch = this.#choque(dono); if (ch) this._v.copy(ch); if (this.cais) { this.fx.clarao(this._v.x, this._v.y, this._v.z, 0xffc26a, 0.55, 0.2); this.fx.faiscar(this._v.x, this._v.y, this._v.z, 16, 0xffe2a8, { vel: 4.5 }); } this.mundo.soltar(this._v.x, this._v.y, this._v.z, 16, 0xfff1c4, { vel: 2.6, tam: 0.014, vida: 0.4 }); this.#premioDeAparar(); }
   #premioDeAparar() { if (this.mods.orgulho) this.triploAte = this.agora + this.mods.orgulho.tempo; if (this.save.perm.vento) this.corteAte = this.agora + CONFIG.armas.corteDeVento.janela; }
-  #escapou(res, perfeita) { const n = { agachou: 'agachar', pulou: 'pular', esquivou: 'esquivar' }[res]; if (res === 'esquivou') this.contar('esquivou'); this.acao(n); this.som.esquiva(perfeita); if (perfeita && this.mods.pressa) { for (const e of this.diretor.todos) if (e.vivo) e.congelar(this.mods.pressa.lento, this.mods.pressa.tempo, false); if (this.caronte.vivo) { this.caronte.lentoF = this.mods.pressa.lento; this.caronte.lento = this.mods.pressa.tempo; } } }
+  #escapou(res, perfeita) { const n = { agachou: 'agachar', pulou: 'pular', esquivou: 'esquivar' }[res]; if (res === 'esquivou') this.contar('esquivou'); this.acao(n); this.som.esquiva(perfeita); if (perfeita && this.nomeDoModo === 'duelo') this.modo.perfeito(); if (perfeita && this.mods.pressa) { for (const e of this.diretor.todos) if (e.vivo) e.congelar(this.mods.pressa.lento, this.mods.pressa.tempo, false); if (this.caronte.vivo) { this.caronte.lentoF = this.mods.pressa.lento; this.caronte.lento = this.mods.pressa.tempo; } } }
   ferir(dano, a, bloqueado) {
-    const j = this.jogador; if (this.nomeDoModo === 'duelo' && this.save.ajustes.intensidade !== 1) dano *= this.save.ajustes.intensidade ? 1.15 : 0.72; if (dano < 0.5 || this.semDano) return; if (this.agora - j.ultimoDano < CONFIG.defesa.respiroAposDano || this.caindo) return; j.ultimoDano = this.agora; if (this.registro) this.registro.danos.push({ tipo: a.tipo, dano, aviso: a.real, fora: a.fora, bloqueado });
+    const j = this.jogador; if (this.nomeDoModo === 'duelo' && this.modo.oculto) return; if (this.nomeDoModo === 'duelo' && this.save.ajustes.intensidade !== 1) dano *= this.save.ajustes.intensidade ? 1.15 : 0.72; if (dano < 0.5 || this.semDano) return; if (this.agora - j.ultimoDano < CONFIG.defesa.respiroAposDano || this.caindo) return; j.ultimoDano = this.agora; if (this.registro) this.registro.danos.push({ tipo: a.tipo, dano, aviso: a.real, fora: a.fora, bloqueado });
     if (this.nomeDoModo === 'duelo' && !bloqueado) this.duelo.combo.apanhou(); j.sangraCor = bloqueado ? 0.45 : 1; this.som.dor(); if (!bloqueado) { this.vibrar(0, 0.9, 180); this.vibrar(1, 0.9, 180); } const p = this.save.perm; if (this.mods.custoPorGolpe) p.dracmas = Math.max(0, p.dracmas - this.mods.custoPorGolpe); if (this.invencivel) return;
     j.vida = Math.max(0, j.vida - dano); if (j.vida <= 0) { if (this.modo && this.modo.aoCair) this.modo.aoCair(); else this.#cair(); }
   }
@@ -2094,7 +2103,7 @@ class Jogo {
 
   /* ---- um passo de lógica: usado pelo laço e pelos testes ---- */
   passo(dt, frame = null) {
-    this.agora += dt; const agora = this.agora, j = this.jogador, E = this.ent, aj = this.save.ajustes; E.doisPunhos = this.arsenal.id === 'cajado'; E.linhaPedida = null; for (const a of this.ataques) if (a.ativo && a.contato < 0 && (a.tipo === 'direto' || a.tipo === 'cruz') && a.k > 0.25) { E.linhaPedida = a.tipo === 'cruz' ? 'x' : a.linha; break; } E.duasLaminas = this.arsenal.id === 'celeste'; E.atualizar(dt, agora, frame);
+    this.agora += dt; const agora = this.agora, j = this.jogador, E = this.ent, aj = this.save.ajustes; E.doisPunhos = this.arsenal.id === 'cajado'; E.linhaPedida = null; for (const a of this.ataques) if (a.ativo && a.contato < 0 && (a.tipo === 'direto' || a.tipo === 'cruz') && a.k > 0.25) { E.linhaPedida = a.tipo === 'cruz' ? 'x' : a.linha; break; } E.duasLaminas = this.arsenal.id === 'celeste'; if (this.nomeDoModo === 'duelo' && this.duelo.modo.chefe.empurrando) E.linhaPedida = 'x'; E.atualizar(dt, agora, frame);
     if (!frame && E === this.entradaXR && !E.testando) return; if (this.aquece > 0 && E === this.entradaXR) { this.aquece--; if (this.aquece === 9) this.#mostrarTudo(true); if (this.aquece === 7) this.#mostrarTudo(false); j.localizar(E); j.mascara.visible = true; j.mascara.material.uniforms.uPreto.value = 1; if (this.aquece === 0) this.irPara('menu', {}, false); return; }
     j.localizar(E); if (!this.pausado && this.modo) j.mover(dt, E, aj); j.localizar(E); j.body.atualizar(dt, agora, E.cabPos); j.seguranca(E, dt); this.arsenal.atualizar(dt, agora, E); if (E.pausa) this.pausar();
     const P0 = this.pausado; this.mundo.limparManchas(); const dtI = P0 ? 0 : agora < this.lentoAte ? dt * CONFIG.golpe.cameraLentaFator : dt; // câmera lenta: só inimigos e partículas
@@ -2134,7 +2143,7 @@ function avisar(t, ruim = false) { $('recado').textContent = t; $('recado').clas
 
 async function iniciar() {
   document.title = CONFIG.nomes.jogo; $('nome').textContent = CONFIG.nomes.jogo; $('historia').textContent = `Um carpinteiro desce ao submundo grego para buscar a filha, ${CONFIG.nomes.filha}. Lute de corpo inteiro: golpeie, bloqueie, agache, pule e saia de lado.`;
-  $('creditos').innerHTML = R.CREDITOS.map(([, papel, nome, autor, url]) => `<p><b>${papel}:</b> <a href="${url}" target="_blank" rel="noopener">${nome}</a>, de ${autor}</p>`).join('') + '<p>As luvas e a espada do jogador também vêm do Skeleton Lord. Os seis são do Sketchfab, licença <a href="https://creativecommons.org/licenses/by/4.0/deed.pt-br" target="_blank" rel="noopener">CC BY 4.0</a>. Foram reduzidos, recoloridos e receberam esqueleto, armas e animações novas para este jogo. O Arremessador foi gerado no Tripo.</p>';
+  $('creditos').innerHTML = R.CREDITOS.map(([, papel, nome, autor, url]) => `<p><b>${papel}:</b> <a href="${url}" target="_blank" rel="noopener">${nome}</a>, de ${autor}</p>`).join('') + '<p>As luvas e a espada do jogador também vêm do Skeleton Lord. Os seis são do Sketchfab, licença <a href="https://creativecommons.org/licenses/by/4.0/deed.pt-br" target="_blank" rel="noopener">CC BY 4.0</a>. Foram reduzidos, recoloridos e receberam esqueleto, armas e animações novas para este jogo. O Arremessador foi gerado no Tripo.</p><p><b>Movimento dos chefes do duelo:</b> <a href="https://quaternius.com" target="_blank" rel="noopener">Quaternius</a> (CC0).</p><p><b>Som do duelo:</b> orquestra e tambores de <a href="https://github.com/sgossner/VSCO-2-CE" target="_blank" rel="noopener">VSCO 2 CE</a> e <a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">VCSL</a> (CC0); coro do <a href="https://github.com/gleitz/midi-js-soundfonts" target="_blank" rel="noopener">FluidR3 GM</a>, de Frank Wen, licença <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, com cortes e mistura; golpes de <a href="https://kenney.nl" target="_blank" rel="noopener">Kenney</a> e de autores do <a href="https://opengameart.org" target="_blank" rel="noopener">OpenGameArt</a> e do <a href="https://freesound.org" target="_blank" rel="noopener">Freesound</a> (CC0). A composição é do próprio jogo.</p>';
   P.texturaDetalhe.value = null; R.usarRelogio(P.relogio); if (new URLSearchParams(location.search).get('antigos') !== '1') try { { await R.carregar((k) => { $('carregando').textContent = `Chamando os mortos… ${Math.round(k * 100)}%`; }); P.texturaDetalhe.value = R.pedra.value; } } catch (e) { console.warn('Modelos realistas não carregaram, usando os antigos:', e); }
   const dadosArena = await Cais.carregarArena((k) => { $('carregando').textContent = `Enchendo o rio… ${Math.round(k * 100)}%`; }); await new Promise((f) => setTimeout(f, 30)); ampliarSom(Som); jogo = new Jogo(dadosArena); if (R.pronto) R.subirTexturas(jogo.render); jogo.mundo.definirAzul(jogo.save.perm.atosVencidos > 0 ? 1 : 0, true); $('carregando').hidden = true; $('botoes').hidden = false; let vr = false; try { vr = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch { /* sem WebXR */ }
   $('vr').disabled = !vr; $('vr').textContent = vr ? 'Entrar em VR' : 'VR indisponível aqui'; if (!vr) avisar(isSecureContext ? 'Abra este endereço no navegador do Quest 2 para jogar em VR. No PC, use o modo de teste.' : 'O VR só funciona em endereço https.');
@@ -2143,7 +2152,7 @@ async function iniciar() {
   $('exportar').onclick = () => { $('texto').value = jogo.cofre.exportar(); $('texto').select(); avisar('Copie o texto e guarde. Ele é o seu save.'); };
   $('importar').onclick = () => { try { jogo.save = jogo.cofre.importar($('texto').value); if (jogo.save.altura) jogo.jogador.body.alturaMedida = jogo.save.altura; jogo.aplicarAjustes(); avisar('Save importado.'); } catch (e) { avisar(e.message, true); } };
   let certeza = false; $('apagar').onclick = () => { if (!certeza) { certeza = true; $('apagar').textContent = 'Clique de novo para apagar tudo'; setTimeout(() => { certeza = false; $('apagar').textContent = 'Apagar save'; }, 4000); return; } jogo.cofre.apagar(); jogo.save = jogo.cofre.estado; jogo.aplicarAjustes(); avisar('Save apagado.'); };
-  jogo.som.carregarTema(['./tema-base.ogg?v=1', './tema-furia.ogg?v=1']).catch((e) => console.info('Sem trilha:', e.message)); jogo.palco(true); jogo.arsenal.visivel = true; jogo.duelo.vitrine.mostrar(true); montarPainel(); if (jogo.debug) window.cincoRios = { jogo, CONFIG, THREE, P, R, calcularDano, golpeVale, calcularMods, danoRecebido, precoFinal, Torcida, Especial, Cofre, Diretor, BodyInput, Historico, descidaNova, estadoNovo, varrerCapsula };
+  jogo.som.carregarSons().catch((e) => console.info('Sem alguns sons:', e.message)); jogo.palco(true); jogo.arsenal.visivel = true; jogo.duelo.vitrine.mostrar(true); montarPainel(); if (jogo.debug) window.cincoRios = { jogo, CONFIG, THREE, P, R, calcularDano, golpeVale, calcularMods, danoRecebido, precoFinal, Torcida, Especial, Cofre, Diretor, BodyInput, Historico, descidaNova, estadoNovo, varrerCapsula };
 }
 // vida, dracmas e torcida na tela do PC (em VR isso fica no pulso), e os números do modo de teste
 function montarPainel() {
